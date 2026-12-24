@@ -687,15 +687,24 @@ namespace LiquidVault
             try
             {
                 DriveInfo[] drives = DriveInfo.GetDrives();
+                string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                 string[] commonNames = new string[] { "Jogos", "Games", "ROMs", "Roms", "Emuladores", "Emulators", "Xbox 360", "Xbox360", "PS2", "PS3", "PSP", "Switch", "Nintendo" };
                 for (int d = 0; d < drives.Length; d++)
                 {
                     if (!drives[d].IsReady || (drives[d].DriveType != DriveType.Fixed && drives[d].DriveType != DriveType.Removable)) continue;
                     string root = drives[d].RootDirectory.FullName;
-                    for (int c = 0; c < commonNames.Length; c++)
+                    if (!string.Equals(root, sysRoot, StringComparison.OrdinalIgnoreCase))
                     {
-                        string cand = Path.Combine(root, commonNames[c]);
-                        if (Directory.Exists(cand)) roots.Add(cand);
+                        // Secondary HDs/SSDs: scan the entire drive (skipping system/recycle folders)
+                        if (!roots.Contains(root)) roots.Add(root);
+                    }
+                    else
+                    {
+                        for (int c = 0; c < commonNames.Length; c++)
+                        {
+                            string cand = Path.Combine(root, commonNames[c]);
+                            if (Directory.Exists(cand) && !roots.Contains(cand)) roots.Add(cand);
+                        }
                     }
                 }
             }
@@ -703,7 +712,8 @@ namespace LiquidVault
 
             for (int r = 0; r < roots.Count; r++)
             {
-                List<string> files = CollectPlayableFilesShallow(roots[r], 4);
+                int depth = roots[r].Length <= 3 ? 5 : 4;
+                List<string> files = CollectPlayableFilesShallow(roots[r], depth);
                 for (int i = 0; i < files.Count; i++)
                 {
                     if (!seen.Contains(files[i]))
@@ -732,6 +742,14 @@ namespace LiquidVault
         private static bool IsInGameOrConsoleFolder(string filePath)
         {
             string low = (filePath ?? "").ToLowerInvariant();
+            string ext = (Path.GetExtension(filePath) ?? "").ToLowerInvariant();
+            string sysRoot = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").ToLowerInvariant();
+            if (ext == ".iso" && !low.StartsWith(sysRoot))
+            {
+                string fname = (Path.GetFileName(filePath) ?? "").ToLowerInvariant();
+                if (!fname.Contains("windows") && !fname.Contains("win10") && !fname.Contains("win11") && !fname.Contains("ubuntu") && !fname.Contains("office"))
+                    return true;
+            }
             string[] hints = new string[]
             {
                 "\\jogos\\", "\\games\\", "\\roms\\", "\\emuladores\\", "\\emulators\\",
