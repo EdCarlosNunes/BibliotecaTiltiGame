@@ -425,20 +425,7 @@ namespace TiltyInstaller
                         }
                     }
 
-                    SetStatus("Criando desinstalador...", 84);
-                    string uninsBat = Path.Combine(installDir, "Desinstalar_TiltiGame.bat");
-                    string uninsContent =
-                        "@echo off\r\n" +
-                        "title Desinstalar BibliotecaTiltiGame\r\n" +
-                        "echo Desinstalando BibliotecaTiltiGame...\r\n" +
-                        "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BibliotecaTiltiGame\" /f >nul 2>nul\r\n" +
-                        "del /f /q \"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BibliotecaTiltiGame.lnk") + "\" >nul 2>nul\r\n" +
-                        "del /f /q \"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BibliotecaTiltiGame.lnk") + "\" >nul 2>nul\r\n" +
-                        "echo Atalhos removidos. Voce pode fechar esta janela.\r\n" +
-                        "start \"\" cmd /c \"timeout /t 2 >nul & rmdir /s /q \\\"" + installDir + "\\\"\"\r\n";
-                    File.WriteAllText(uninsBat, uninsContent);
-
-                    SetStatus("Criando atalhos...", 90);
+                    SetStatus("Criando atalhos...", 88);
                     if (createDesktop)
                     {
                         string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BibliotecaTiltiGame.lnk");
@@ -450,13 +437,25 @@ namespace TiltyInstaller
                         CreateShortcut(lnk, exePath, installDir, "BibliotecaTiltiGame");
                     }
 
-                    SetStatus("Registrando em Aplicativos Instalados...", 92);
-                    RegisterUninstaller(installDir, exePath, uninsBat);
+                    SetStatus("Registrando em Aplicativos Instalados...", 95);
+                    RegisterUninstaller(installDir, exePath);
 
                     if (!IsWebView2Installed())
                     {
-                        SetStatus("Instalando componente WebView2 do Windows...", 96);
-                        InstallWebView2Runtime();
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            DialogResult wvRes = MessageBox.Show(
+                                this,
+                                "O componente Microsoft Edge WebView2 Runtime não foi encontrado neste PC.\nDeseja abrir a página oficial da Microsoft para baixá-lo?",
+                                "WebView2 Necessário",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information
+                            );
+                            if (wvRes == DialogResult.Yes)
+                            {
+                                try { Process.Start(new ProcessStartInfo { FileName = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/", UseShellExecute = true }); } catch { }
+                            }
+                        });
                     }
 
                     SetStatus("✓ Instalação concluída com sucesso!", 100);
@@ -627,29 +626,7 @@ namespace TiltyInstaller
             return false;
         }
 
-        private static void InstallWebView2Runtime()
-        {
-            string tempExe = Path.Combine(Path.GetTempPath(), "MicrosoftEdgeWebView2Setup_" + Guid.NewGuid().ToString("N") + ".exe");
-            try
-            {
-                System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768;
-                using (System.Net.WebClient wc = new System.Net.WebClient())
-                {
-                    wc.DownloadFile("https://go.microsoft.com/fwlink/p/?LinkId=2124703", tempExe);
-                }
-                using (Process p = Process.Start(new ProcessStartInfo { FileName = tempExe, Arguments = "/silent /install", UseShellExecute = true }))
-                {
-                    if (p != null) p.WaitForExit(120000);
-                }
-            }
-            catch { }
-            finally
-            {
-                try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
-            }
-        }
-
-        private static void RegisterUninstaller(string installDir, string exePath, string uninsBat)
+        private static void RegisterUninstaller(string installDir, string exePath)
         {
             try
             {
@@ -657,11 +634,11 @@ namespace TiltyInstaller
                 {
                     if (key == null) return;
                     key.SetValue("DisplayName", "BibliotecaTiltiGame");
-                    key.SetValue("DisplayVersion", "2.0");
-                    key.SetValue("Publisher", "TiltiGame");
+                    key.SetValue("DisplayVersion", "2.0.0.0");
+                    key.SetValue("Publisher", "EdCarlosNunes");
                     key.SetValue("InstallLocation", installDir);
                     key.SetValue("DisplayIcon", exePath);
-                    key.SetValue("UninstallString", "\"" + uninsBat + "\"");
+                    key.SetValue("UninstallString", "explorer.exe \"" + installDir + "\"");
                     key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 }

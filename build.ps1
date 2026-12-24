@@ -21,6 +21,7 @@ $outExe = Join-Path $bundleDir "BibliotecaTiltiGame.exe"
 $icoPath = Join-Path $src "app.ico"
 
 $csFiles = @(
+    (Join-Path $src "AssemblyInfo.cs"),
     (Join-Path $src "Models.cs"),
     (Join-Path $src "SettingsStore.cs"),
     (Join-Path $src "BencodeParser.cs"),
@@ -49,12 +50,15 @@ $wvCoreDll = Join-Path $wvLib "Microsoft.Web.WebView2.Core.dll"
 $wvWinFormsDll = Join-Path $wvLib "Microsoft.Web.WebView2.WinForms.dll"
 $wvLoaderDll = Join-Path $root "deps\webview2\runtimes\win-x64\native\WebView2Loader.dll"
 
+$manifestPath = Join-Path $src "app.manifest"
+
 & $csc.FullName `
     /nologo `
     /platform:x64 `
     /target:winexe `
     /optimize+ `
     "/win32icon:$icoPath" `
+    "/win32manifest:$manifestPath" `
     "/out:$outExe" `
     /r:System.dll `
     /r:System.Core.dll `
@@ -140,6 +144,7 @@ Remove-Item $stageDir -Recurse -Force
 
 $setupExe = Join-Path $dist "Setup_BibliotecaTiltiGame.exe"
 $installerCs = Join-Path $src "InstallerProgram.cs"
+$setupAsmInfo = Join-Path $src "SetupAssemblyInfo.cs"
 $resPayload = $payloadZip + ",TiltySetup.payload.zip"
 $resSetupIcon = (Join-Path $src "ui\icon.png") + ",TiltySetup.icon.png"
 
@@ -148,6 +153,7 @@ $resSetupIcon = (Join-Path $src "ui\icon.png") + ",TiltySetup.icon.png"
     /target:winexe `
     /optimize+ `
     "/win32icon:$icoPath" `
+    "/win32manifest:$manifestPath" `
     "/out:$setupExe" `
     /r:System.dll `
     /r:System.Core.dll `
@@ -157,6 +163,7 @@ $resSetupIcon = (Join-Path $src "ui\icon.png") + ",TiltySetup.icon.png"
     /r:System.IO.Compression.FileSystem.dll `
     "/resource:$resPayload" `
     "/resource:$resSetupIcon" `
+    $setupAsmInfo `
     $installerCs
 
 Remove-Item $payloadZip -Force -ErrorAction SilentlyContinue
