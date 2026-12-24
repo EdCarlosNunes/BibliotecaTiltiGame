@@ -88,12 +88,32 @@ namespace LiquidVault
         private int _syncAllTotal = 0;
         private string _syncAllText = "";
 
+        private long _sessionStartUtc;
+
         public TrophyService()
         {
             LoadStore();
+            SeedKnownLocalUnlocks();
             _sessionTimer = new Timer(OnSessionTick, null, 10000, 10000);
             _watcherTimer = new Timer(OnLocalEmuScanTick, null, 15000, 15000);
             _procMonitorTimer = new Timer(OnProcessMonitorTick, null, 5000, 5000);
+        }
+
+        private void SeedKnownLocalUnlocks()
+        {
+            try
+            {
+                string[] roots = GetAchievementRoots();
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    if (!Directory.Exists(roots[r])) continue;
+                    string[] files = Directory.GetFiles(roots[r], "achievements.json", SearchOption.AllDirectories);
+                    for (int f = 0; f < files.Length; f++) ProcessLocalAchievementsJson(files[f], false);
+                    string[] iniFiles = Directory.GetFiles(roots[r], "achievements.ini", SearchOption.AllDirectories);
+                    for (int f = 0; f < iniFiles.Length; f++) ProcessLocalAchievementsIni(iniFiles[f], false);
+                }
+            }
+            catch { }
         }
 
         public void SetKnownGames(List<GameItem> libGames, List<InstalledGameItem> pcGames)
@@ -420,6 +440,7 @@ namespace LiquidVault
                 if (!string.Equals(_activeGameKey, gameKey, StringComparison.OrdinalIgnoreCase))
                 {
                     gp.Launches += 1;
+                    _sessionStartUtc = DateTime.UtcNow.Ticks;
                 }
                 gp.LastPlayedTicks = DateTime.UtcNow.Ticks;
 
@@ -1252,7 +1273,7 @@ namespace LiquidVault
                     }
                     catch { continue; }
 
-                    if (string.IsNullOrEmpty(pname)) continue;
+                    if (string.IsNullOrEmpty(pname) || IsSystemOrToolProcess(pname, wtitle)) continue;
 
                     // 1. Check Emulators (even if launched outside BibliotecaTiltiGame!)
                     string emuPlatform;
@@ -1288,14 +1309,19 @@ namespace LiquidVault
                         return;
                     }
 
-                    // 2. Check PC Games (even if launched directly from Steam/Epic/Desktop!)
+                    // 2. Check PC Games (only visible windowed/fullscreen games, never background tools!)
+                    bool hasVisibleWindow = false;
+                    try { hasVisibleWindow = p.MainWindowHandle != IntPtr.Zero && !string.IsNullOrEmpty(wtitle); } catch { }
+                    if (!hasVisibleWindow) continue;
+
                     for (int k = 0; k < pcSnap.Count; k++)
                     {
                         InstalledGameItem pg = pcSnap[k];
+                        if (IsNonGameTitle(pg.Name)) continue;
                         string exeName = !string.IsNullOrEmpty(pg.ExePath) ? Path.GetFileNameWithoutExtension(pg.ExePath).ToLowerInvariant() : "";
-                        bool matchExe = !string.IsNullOrEmpty(exeName) && exeName.Length >= 3 && pname == exeName;
-                        bool matchTitle = !string.IsNullOrEmpty(wtitle) && !string.IsNullOrEmpty(pg.Name) &&
-                            MatchScore(NormalizeForMatch(pg.Name), NormalizeForMatch(wtitle)) >= 85;
+                        bool matchExe = !string.IsNullOrEmpty(exeName) && exeName.Length >= 4 && !IsGenericExeName(exeName) && pname == exeName;
+                        bool matchTitle = !string.IsNullOrEmpty(wtitle) && !string.IsNullOrEmpty(pg.Name) && pg.Name.Length >= 4 &&
+                            MatchScore(NormalizeForMatch(pg.Name), NormalizeForMatch(wtitle)) >= 92;
                         if (matchExe || matchTitle)
                         {
                             string pcKey = "pc_" + pg.Id;
@@ -1315,6 +1341,41 @@ namespace LiquidVault
                 }
             }
             catch { }
+        }
+
+        private static bool IsGenericExeName(string exeName)
+        {
+            return exeName == "launcher" || exeName == "setup" || exeName == "install" || exeName == "game" ||
+                   exeName == "start" || exeName == "app" || exeName == "client" || exeName == "main" ||
+                   exeName == "bin" || exeName == "win64" || exeName == "shipping" || exeName == "updater";
+        }
+
+        private static bool IsNonGameTitle(string name)
+        {
+            string l = (name ?? "").ToLowerInvariant();
+            return l.Contains("lossless scaling") || l.Contains("wallpaper engine") || l.Contains("borderless gaming") ||
+                   l.Contains("3dmark") || l.Contains("pcmark") || l.Contains("fps monitor") || l.Contains("soundpad") ||
+                   l.Contains("crosshair") || l.Contains("voicemod") || l.Contains("obs studio") || l.Contains("streamlabs") ||
+                   l.Contains("blender") || l.Contains("aseprite") || l.Contains("redist") || l.Contains("benchmark") ||
+                   l.Contains("dedicated server") || l.Contains("mod tools") || l.Contains("soundtrack");
+        }
+
+        private static bool IsSystemOrToolProcess(string pname, string wtitle)
+        {
+            if (pname == "bibliotecatiltigame" || pname == "chrome" || pname == "msedge" || pname == "firefox" ||
+                pname == "opera" || pname == "brave" || pname == "explorer" || pname == "cmd" || pname == "powershell" ||
+                pname == "conhost" || pname == "svchost" || pname == "taskmgr" || pname == "steam" ||
+                pname == "steamwebhelper" || pname == "epicgameslauncher" || pname == "eadesktop" ||
+                pname == "ubisoftconnect" || pname == "gog" || pname == "galaxyclient" || pname == "riotclientservices" ||
+                pname == "aria2c" || pname == "7z" || pname == "nsz" || pname == "python" ||
+                pname == "losslessscaling" || pname == "wallpaper32" || pname == "wallpaper64" ||
+                pname == "borderlessgaming" || pname == "obs64" || pname == "obs32" || pname == "soundpad" ||
+                pname == "rivatuner" || pname == "msiafterburner" || pname == "cheatengine-x86_64" ||
+                pname == "wemod" || pname == "ds4windows" || pname == "code" || pname == "devenv")
+                return true;
+
+            if (IsNonGameTitle(wtitle)) return true;
+            return false;
         }
 
         private static bool TryDetectRunningEmulatorGame(string procName, string windowTitle, out string platform, out string gameTitle)
@@ -1685,6 +1746,8 @@ namespace LiquidVault
             // Real-time INI watcher for CODEX/RUNE
             try
             {
+                if (notify && _sessionStartUtc > 0 && File.GetLastWriteTimeUtc(filePath).Ticks < _sessionStartUtc)
+                    return;
                 string[] lines = File.ReadAllLines(filePath, Encoding.UTF8);
                 string section = "";
                 bool achieved = false;
@@ -1736,6 +1799,8 @@ namespace LiquidVault
         {
             try
             {
+                if (notify && _sessionStartUtc > 0 && File.GetLastWriteTimeUtc(filePath).Ticks < _sessionStartUtc)
+                    return;
                 string raw = File.ReadAllText(filePath, Encoding.UTF8);
                 Dictionary<string, object> dict = Json.Deserialize<Dictionary<string, object>>(raw);
                 if (dict == null) return;

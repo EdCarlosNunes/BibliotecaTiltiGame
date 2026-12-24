@@ -325,7 +325,17 @@ namespace LiquidVault
             if (lower.StartsWith("proton ") || lower.Contains("steam linux runtime") ||
                 lower.Contains("steamworks common") || lower.Contains("redistributable") ||
                 lower.EndsWith(" soundtrack") || lower.EndsWith(" - soundtrack") ||
-                lower.EndsWith(" dedicated server") || lower.Contains("mod tools"))
+                lower.EndsWith(" dedicated server") || lower.Contains("mod tools") ||
+                lower.Contains("lossless scaling") || lower.Contains("wallpaper engine") ||
+                lower.Contains("borderless gaming") || lower.Contains("3dmark") ||
+                lower.Contains("pcmark") || lower.Contains("vrmark") ||
+                lower.Contains("fps monitor") || lower.Contains("soundpad") ||
+                lower.Contains("crosshair") || lower.Contains("voicemod") ||
+                lower.Contains("obs studio") || lower.Contains("streamlabs") ||
+                lower.Contains("blender") || lower.Contains("aseprite") ||
+                lower.Contains("rpg maker") || lower.Contains("gamemaker") ||
+                lower.Contains("godot") || lower.Contains("shader") ||
+                lower.Contains("artbook") || lower.Contains("benchmark"))
             {
                 return true;
             }
