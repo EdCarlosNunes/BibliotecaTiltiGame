@@ -3275,8 +3275,9 @@
         if (!res.ok) { toast(out.error || "Erro ao importar backup", "err"); return; }
         if (!out.cancelled) {
           state.trophies.data = out;
+          updateSidebarUserCard();
           toast("Backup importado com sucesso!");
-          renderTrophiesHub();
+          renderAll();
         }
       });
     }

@@ -272,5 +272,60 @@ namespace LiquidVault
             }
             return 0;
         }
+
+        public static string SearchSteamFallbackCoverUrl(string query, string knownAppId)
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                string appId = (knownAppId ?? "").Trim();
+                if (string.IsNullOrEmpty(appId) && !string.IsNullOrEmpty(query))
+                {
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Encoding = System.Text.Encoding.UTF8;
+                        wc.Headers[HttpRequestHeader.UserAgent] = "BibliotecaTiltiGame/2.0";
+                        string url = "https://store.steampowered.com/api/storesearch/?term=" + Uri.EscapeDataString(query) + "&l=portuguese&cc=br";
+                        string json = wc.DownloadString(url);
+                        Dictionary<string, object> data = Json.Deserialize<Dictionary<string, object>>(json);
+                        object itemsObj;
+                        if (data != null && data.TryGetValue("items", out itemsObj))
+                        {
+                            System.Collections.ArrayList items = itemsObj as System.Collections.ArrayList;
+                            if (items != null && items.Count > 0)
+                            {
+                                Dictionary<string, object> first = items[0] as Dictionary<string, object>;
+                                if (first != null && first.ContainsKey("id"))
+                                    appId = Convert.ToString(first["id"]);
+                            }
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(appId)) return "";
+
+                string vert = "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/library_600x900.jpg";
+                if (CheckUrlOk(vert)) return vert;
+                string hdr = "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/header.jpg";
+                if (CheckUrlOk(hdr)) return hdr;
+            }
+            catch { }
+            return "";
+        }
+
+        private static bool CheckUrlOk(string url)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "HEAD";
+                req.Timeout = 4000;
+                req.UserAgent = "BibliotecaTiltiGame/2.0";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    return resp.StatusCode == HttpStatusCode.OK;
+                }
+            }
+            catch { return false; }
+        }
     }
 }

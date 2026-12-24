@@ -681,6 +681,29 @@ namespace LiquidVault
             return results;
         }
 
+        private static readonly HashSet<string> AmbiguousRomExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".md", ".bin", ".img", ".iso", ".cue", ".mdf", ".mds", ".nrg"
+        };
+
+        private static bool IsInGameOrConsoleFolder(string filePath)
+        {
+            string low = (filePath ?? "").ToLowerInvariant();
+            string[] hints = new string[]
+            {
+                "\\jogos\\", "\\games\\", "\\roms\\", "\\emuladores\\", "\\emulators\\",
+                "\\ps1\\", "\\ps2\\", "\\ps3\\", "\\psp\\", "\\psx\\", "\\playstation",
+                "\\xbox", "\\switch\\", "\\nintendo", "\\wii", "\\gamecube",
+                "\\mega drive", "\\genesis", "\\sega", "\\saturn", "\\dreamcast",
+                "\\liquidvault jogos\\"
+            };
+            for (int i = 0; i < hints.Length; i++)
+            {
+                if (low.Contains(hints[i])) return true;
+            }
+            return false;
+        }
+
         private static void CollectPlayableRecursive(string dir, int depth, List<string> results)
         {
             if (depth < 0 || string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || results.Count >= 400) return;
@@ -692,13 +715,21 @@ namespace LiquidVault
                     string f = files[i];
                     string name = Path.GetFileName(f);
                     string ext = Path.GetExtension(f);
-                    if (string.Equals(name, "EBOOT.BIN", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(name, "default.xex", StringComparison.OrdinalIgnoreCase) ||
-                        (!string.IsNullOrEmpty(ext) && PlayableRomOnlyExts.Contains(ext)))
+                    bool isSpecial = string.Equals(name, "EBOOT.BIN", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(name, "default.xex", StringComparison.OrdinalIgnoreCase);
+                    bool isRomExt = !string.IsNullOrEmpty(ext) && PlayableRomOnlyExts.Contains(ext);
+                    if (!isSpecial && !isRomExt) continue;
+
+                    if (!isSpecial && AmbiguousRomExts.Contains(ext))
                     {
-                        results.Add(f);
-                        if (results.Count >= 400) return;
+                        // Ignore README.md, Windows ISOs, BIOS .bin, etc. unless clearly inside a game/console folder
+                        if (!IsInGameOrConsoleFolder(f)) continue;
+                        string nlow = name.ToLowerInvariant();
+                        if (nlow.Contains("readme") || nlow.Contains("windows") || nlow.Contains("ubuntu") || nlow.Contains("bios")) continue;
                     }
+
+                    results.Add(f);
+                    if (results.Count >= 400) return;
                 }
                 if (depth == 0) return;
                 string[] dirs = Directory.GetDirectories(dir);
@@ -707,7 +738,10 @@ namespace LiquidVault
                     string dn = Path.GetFileName(dirs[i]).ToLowerInvariant();
                     if (dn == "windows" || dn == "program files" || dn == "program files (x86)" || dn == "appdata" ||
                         dn == "$recycle.bin" || dn == "system volume information" || dn == "node_modules" ||
-                        dn == "emulators" || dn == "cores" || dn == "assets" || dn == "shaders")
+                        dn == "emulators" || dn == "cores" || dn == "assets" || dn == "shaders" ||
+                        dn == "nand" || dn == "dev_hdd0" || dn == "bios" || dn == "firmware" ||
+                        dn == "trophiesdata" || dn == "tiltydata" || dn == "saves" || dn == "states" ||
+                        dn == "cache" || dn == ".git" || dn == "deps" || dn == "src")
                         continue;
                     CollectPlayableRecursive(dirs[i], depth - 1, results);
                 }

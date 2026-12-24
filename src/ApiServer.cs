@@ -91,6 +91,7 @@ namespace LiquidVault
                     }
                     Interlocked.Increment(ref _libraryVersion);
                     ConfigureWatcher(_settings.TorrentsRootFolder);
+                    StartAutoCoverFetchInBackground();
                 }
                 catch { }
             });
@@ -479,6 +480,7 @@ namespace LiquidVault
                     {
                         _pcGames = PcGameScanner.ScanAll(_settings);
                     }
+                    StartAutoCoverFetchInBackground();
                     ServeState(stream);
                     return;
                 }
@@ -1210,14 +1212,100 @@ namespace LiquidVault
             ServeState(stream);
         }
 
+        private void StartAutoCoverFetchInBackground()
+        {
+            if (_fetchingCovers) return;
+            Thread worker = new Thread((ThreadStart)delegate
+            {
+                if (_fetchingCovers) return;
+                _fetchingCovers = true;
+                try
+                {
+                    string apiKey = _settings != null ? (_settings.SteamGridDbApiKey ?? "") : "";
+                    CoverOverrideMap overrides = SettingsStore.LoadCoverOverrides();
+
+                    List<InstalledGameItem> pcMissing = new List<InstalledGameItem>();
+                    List<GameItem> dlMissing = new List<GameItem>();
+                    lock (_scanLock)
+                    {
+                        if (_pcGames != null)
+                        {
+                            for (int i = 0; i < _pcGames.Count; i++)
+                                if (!_pcGames[i].HasCover) pcMissing.Add(_pcGames[i]);
+                        }
+                        if (_downloadedGames != null)
+                        {
+                            for (int i = 0; i < _downloadedGames.Count; i++)
+                                if (!_downloadedGames[i].HasLocalCover) dlMissing.Add(_downloadedGames[i]);
+                        }
+                    }
+
+                    _fetchDone = 0;
+                    _fetchTotal = pcMissing.Count + dlMissing.Count;
+
+                    for (int i = 0; i < pcMissing.Count; i++)
+                    {
+                        InstalledGameItem g = pcMissing[i];
+                        try
+                        {
+                            string coverUrl = "";
+                            if (!string.IsNullOrEmpty(apiKey))
+                            {
+                                List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.Name, apiKey, 1);
+                                if (cands.Count > 0) coverUrl = cands[0].FullUrl;
+                            }
+                            if (string.IsNullOrEmpty(coverUrl))
+                            {
+                                coverUrl = SteamGridService.SearchSteamFallbackCoverUrl(g.Name, g.AppId);
+                            }
+                            if (!string.IsNullOrEmpty(coverUrl))
+                            {
+                                SteamGridService.DownloadAndSaveCover(g.SafeId, coverUrl);
+                                PcGameScanner.ResolveCover(g, overrides);
+                                Interlocked.Increment(ref _libraryVersion);
+                            }
+                        }
+                        catch { }
+                        _fetchDone++;
+                    }
+
+                    for (int i = 0; i < dlMissing.Count; i++)
+                    {
+                        GameItem g = dlMissing[i];
+                        try
+                        {
+                            string coverUrl = "";
+                            if (!string.IsNullOrEmpty(apiKey))
+                            {
+                                List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.CleanQuery, apiKey, 1);
+                                if (cands.Count > 0) coverUrl = cands[0].FullUrl;
+                            }
+                            if (string.IsNullOrEmpty(coverUrl))
+                            {
+                                coverUrl = SteamGridService.SearchSteamFallbackCoverUrl(g.CleanQuery, "");
+                            }
+                            if (!string.IsNullOrEmpty(coverUrl))
+                            {
+                                SteamGridService.DownloadAndSaveCover(g.Id, coverUrl);
+                                LibraryScanner.ResolveCover(g, overrides);
+                                Interlocked.Increment(ref _libraryVersion);
+                            }
+                        }
+                        catch { }
+                        _fetchDone++;
+                    }
+                }
+                finally
+                {
+                    _fetchingCovers = false;
+                }
+            });
+            worker.IsBackground = true;
+            worker.Start();
+        }
+
         private void FetchMissingPcCoversEndpoint(NetworkStream stream)
         {
-            if (string.IsNullOrEmpty(_settings.SteamGridDbApiKey))
-            {
-                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Configure sua API Key do SteamGridDB nas Configuracoes." } });
-                return;
-            }
-
             if (_fetchingCovers)
             {
                 WriteJson(stream, 200, new Dictionary<string, object> { { "started", false }, { "alreadyRunning", true } });
@@ -1243,7 +1331,7 @@ namespace LiquidVault
             _fetchDone = 0;
             _fetchTotal = missing.Count;
 
-            string apiKey = _settings.SteamGridDbApiKey;
+            string apiKey = _settings.SteamGridDbApiKey ?? "";
             Thread worker = new Thread((ThreadStart)delegate
             {
                 try
@@ -1253,11 +1341,21 @@ namespace LiquidVault
                         InstalledGameItem g = missing[i];
                         try
                         {
-                            List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.Name, apiKey, 1);
-                            if (cands.Count > 0)
+                            string coverUrl = "";
+                            if (!string.IsNullOrEmpty(apiKey))
                             {
-                                SteamGridService.DownloadAndSaveCover(g.SafeId, cands[0].FullUrl);
+                                List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.Name, apiKey, 1);
+                                if (cands.Count > 0) coverUrl = cands[0].FullUrl;
+                            }
+                            if (string.IsNullOrEmpty(coverUrl))
+                            {
+                                coverUrl = SteamGridService.SearchSteamFallbackCoverUrl(g.Name, g.AppId);
+                            }
+                            if (!string.IsNullOrEmpty(coverUrl))
+                            {
+                                SteamGridService.DownloadAndSaveCover(g.SafeId, coverUrl);
                                 PcGameScanner.ResolveCover(g, SettingsStore.LoadCoverOverrides());
+                                Interlocked.Increment(ref _libraryVersion);
                             }
                         }
                         catch { }
@@ -1451,12 +1549,6 @@ namespace LiquidVault
 
         private void FetchMissingCoversEndpoint(NetworkStream stream)
         {
-            if (string.IsNullOrEmpty(_settings.SteamGridDbApiKey))
-            {
-                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Configure sua API Key do SteamGridDB nas Configuracoes." } });
-                return;
-            }
-
             if (_fetchingCovers)
             {
                 WriteJson(stream, 200, new Dictionary<string, object> { { "started", false }, { "alreadyRunning", true } });
@@ -1464,11 +1556,16 @@ namespace LiquidVault
             }
 
             List<GameItem> missing = new List<GameItem>();
+            HashSet<string> seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             lock (_scanLock)
             {
+                foreach (GameItem g in _downloadedGames)
+                {
+                    if (!g.HasLocalCover && seenIds.Add(g.Id)) missing.Add(g);
+                }
                 foreach (GameItem g in _library.Games)
                 {
-                    if (!g.HasLocalCover) missing.Add(g);
+                    if (!g.HasLocalCover && seenIds.Add(g.Id)) missing.Add(g);
                 }
             }
 
@@ -1482,7 +1579,7 @@ namespace LiquidVault
             _fetchDone = 0;
             _fetchTotal = missing.Count;
 
-            string apiKey = _settings.SteamGridDbApiKey;
+            string apiKey = _settings.SteamGridDbApiKey ?? "";
             Thread worker = new Thread((ThreadStart)delegate
             {
                 try
@@ -1492,11 +1589,21 @@ namespace LiquidVault
                         GameItem g = missing[i];
                         try
                         {
-                            List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.CleanQuery, apiKey, 1);
-                            if (cands.Count > 0)
+                            string coverUrl = "";
+                            if (!string.IsNullOrEmpty(apiKey))
                             {
-                                SteamGridService.DownloadAndSaveCover(g.Id, cands[0].FullUrl);
+                                List<SteamGridCandidate> cands = SteamGridService.SearchCovers(g.CleanQuery, apiKey, 1);
+                                if (cands.Count > 0) coverUrl = cands[0].FullUrl;
+                            }
+                            if (string.IsNullOrEmpty(coverUrl))
+                            {
+                                coverUrl = SteamGridService.SearchSteamFallbackCoverUrl(g.CleanQuery, "");
+                            }
+                            if (!string.IsNullOrEmpty(coverUrl))
+                            {
+                                SteamGridService.DownloadAndSaveCover(g.Id, coverUrl);
                                 LibraryScanner.ResolveCover(g, SettingsStore.LoadCoverOverrides());
+                                Interlocked.Increment(ref _libraryVersion);
                             }
                         }
                         catch { }
@@ -2391,6 +2498,7 @@ namespace LiquidVault
                 _downloadedGames = LibraryScanner.ScanDownloadedAndManualGames(_settings);
             }
             Interlocked.Increment(ref _libraryVersion);
+            StartAutoCoverFetchInBackground();
             ServeState(stream);
         }
 
@@ -2682,6 +2790,7 @@ namespace LiquidVault
                 _downloadedGames = LibraryScanner.ScanDownloadedAndManualGames(_settings);
             }
             Interlocked.Increment(ref _libraryVersion);
+            StartAutoCoverFetchInBackground();
             ServeState(stream);
         }
 
@@ -2737,6 +2846,7 @@ namespace LiquidVault
                 _downloadedGames = LibraryScanner.ScanDownloadedAndManualGames(_settings);
             }
             Interlocked.Increment(ref _libraryVersion);
+            StartAutoCoverFetchInBackground();
             ServeState(stream);
         }
 
@@ -3023,9 +3133,17 @@ namespace LiquidVault
             string err;
             if (!_trophies.ImportBackupJson(raw, out err))
             {
+                _uiHost.Invoke((MethodInvoker)delegate
+                {
+                    MessageBox.Show(_uiHost, "Não foi possível importar o backup:\n\n" + err, "Erro ao Importar Backup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                });
                 WriteJson(stream, 400, new Dictionary<string, object> { { "error", err } });
                 return;
             }
+            _uiHost.Invoke((MethodInvoker)delegate
+            {
+                MessageBox.Show(_uiHost, "Backup de troféus importado com sucesso! Seus troféus e pontos foram atualizados.", "Backup Importado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
             ServeTrophiesState(stream);
         }
 
