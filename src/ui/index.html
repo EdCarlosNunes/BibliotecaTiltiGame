@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BibliotecaTiltiGame</title>
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="stylesheet" href="/styles.css?v=20261223l" />
+</head>
+<body>
+  <!-- Dynamic Apple-style ambient wallpaper -->
+  <div class="wallpaper" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="wallpaper-noise"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Floating macOS Liquid Glass Sidebar -->
+    <aside class="sidebar glass-panel">
+      <div class="macos-header">
+        <div class="traffic-lights" title="BibliotecaTiltiGame">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+        </div>
+        <img src="/icon.png" alt="Logo" class="brand-icon" />
+        <div class="brand-title">
+          <span class="brand-name">TiltiGame</span>
+          <span class="brand-sub">Biblioteca de Jogos</span>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-section">
+          <div class="nav-label">Biblioteca</div>
+          <button class="nav-item active" data-view="library" data-cat="all" id="nav-all">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+            </span>
+            <span class="nav-text">Torrents e Arquivos</span>
+            <span class="nav-badge" id="count-all">0</span>
+          </button>
+
+          <button class="nav-item" data-view="downloaded" id="nav-downloaded">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </span>
+            <span class="nav-text">Jogos Baixados</span>
+            <span class="nav-badge" id="count-downloaded">0</span>
+          </button>
+
+          <button class="nav-item" data-view="launcher" id="nav-launcher">
+            <span class="nav-icon" id="nav-launcher-icon"></span>
+            <span class="nav-text">Meus Jogos (PC)</span>
+            <span class="nav-badge" id="count-pc">0</span>
+          </button>
+
+          <button class="nav-item" data-view="downloads" id="nav-downloads">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            </span>
+            <span class="nav-text">Downloads</span>
+            <span class="nav-badge accent" id="count-downloads">0</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label-row">
+            <span class="nav-label">Consoles</span>
+            <button class="sidebar-add-btn" id="btn-sidebar-add-folder" title="Selecionar / alterar pasta de jogos">+</button>
+          </div>
+          <div id="category-list" class="category-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="disk-free-pill hidden" id="disk-free-pill">
+          <span>Disco livre</span>
+          <strong id="disk-free-text">—</strong>
+        </div>
+        <div class="engine-status-pill" id="engine-status-pill">
+          <span class="status-dot"></span>
+          <span id="engine-status-text">Verificando motor...</span>
+        </div>
+        <button class="glass-btn full-width" id="btn-open-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          <span>Configurações</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Floating Spotlight Toolbar -->
+      <header class="toolbar glass-panel">
+        <div class="oe-size-slider" title="Tamanho das capas">
+          <span class="oe-sq small"></span>
+          <input type="range" id="oe-card-size" min="130" max="260" value="185" />
+          <span class="oe-sq big"></span>
+        </div>
+
+        <div class="oe-tabs" id="oe-tabs">
+          <button class="oe-tab active" data-oe-tab="library">Biblioteca</button>
+          <button class="oe-tab" data-oe-tab="downloaded">Baixados</button>
+          <button class="oe-tab" data-oe-tab="launcher">Meus Jogos (PC)</button>
+          <button class="oe-tab" data-oe-tab="downloads">Downloads</button>
+        </div>
+
+        <div class="toolbar-left">
+          <h1 class="view-title" id="view-title">Todos os Jogos</h1>
+          <span class="view-subtitle" id="view-subtitle">0 jogos encontrados</span>
+        </div>
+
+        <div class="spotlight-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="text" id="search-input" placeholder="Buscar jogo, console ou arquivo..." autocomplete="off" />
+          <kbd class="kbd-hint">Ctrl K</kbd>
+        </div>
+
+        <div class="toolbar-actions">
+          <div class="segmented-control" id="view-mode-toggle" title="Modo de exibição">
+            <button class="seg-btn active" data-mode="grid" title="Grade">Grade</button>
+            <button class="seg-btn" data-mode="list" title="Lista">Lista</button>
+          </div>
+
+          <div class="segmented-control" id="sort-control">
+            <button class="seg-btn active" data-sort="name">A–Z</button>
+            <button class="seg-btn" data-sort="size">Tamanho</button>
+            <button class="seg-btn" data-sort="recent">Recentes</button>
+          </div>
+
+          <button class="glass-btn icon-text" id="btn-fetch-covers" title="Buscar capas faltantes no SteamGridDB">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <span id="fetch-covers-label">Buscar Capas</span>
+          </button>
+
+          <button class="glass-btn icon-only" id="btn-rescan" title="Atualizar pasta de torrents">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+          </button>
+
+          <button class="glass-btn icon-only" id="btn-theme" title="Alternar Claro / Escuro">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Views Container -->
+      <section class="content-scroll" id="content-scroll">
+        <!-- Library View -->
+        <div id="library-view">
+          <div id="onboarding-card" class="onboarding-card glass-panel hidden">
+            <div class="onboarding-glow"></div>
+            <div class="onboarding-badge">Bem-vindo à BibliotecaTiltiGame</div>
+            <h2>Sua biblioteca de jogos em vidro líquido</h2>
+            <p>
+              Selecione a pasta onde estão seus arquivos <code>.torrent</code> organizados por plataforma
+              (ex: <strong>Switch</strong>, <strong>PlayStation 3</strong>, <strong>PlayStation 4</strong>, <strong>Nintendo 64</strong>).
+              Cada subpasta vira automaticamente uma categoria na barra lateral.
+            </p>
+            <div class="onboarding-steps">
+              <div class="step-pill"><span>1</span> Pasta raiz com subpastas por console</div>
+              <div class="step-pill"><span>2</span> Cole sua API Key do SteamGridDB</div>
+              <div class="step-pill"><span>3</span> Clique e baixe direto pelo app</div>
+            </div>
+            <div class="onboarding-actions">
+              <button class="apple-primary-btn" id="btn-onboard-folder">
+                Selecionar Pasta de Jogos
+              </button>
+              <button class="glass-btn" id="btn-onboard-settings">
+                Configurar API e Downloads
+              </button>
+            </div>
+            <div class="onboarding-manual-row">
+              <input type="text" id="onboard-manual-path" placeholder="Ou cole o caminho da pasta aqui (ex: D:\Meus Jogos)" />
+              <button class="glass-btn" id="btn-onboard-apply-path">Usar Caminho</button>
+            </div>
+          </div>
+
+          <div id="empty-category-card" class="empty-state glass-panel hidden">
+            <div class="empty-icon">🎮</div>
+            <h3>Nenhum arquivo .torrent encontrado</h3>
+            <p id="empty-category-desc">Adicione arquivos .torrent nas subpastas da sua biblioteca e clique em Atualizar.</p>
+            <button class="glass-btn" id="btn-empty-open-folder">Abrir Pasta de Torrents</button>
+          </div>
+
+          <div id="downloaded-actions-bar" class="launcher-top-bar glass-panel hidden" style="margin-bottom:10px;">
+            <div style="font-size:12px;color:var(--text-secondary);">
+              Jogos baixados pelo app, encontrados no PC ou adicionados manualmente.
+            </div>
+            <div class="launcher-actions">
+              <button class="apple-primary-btn small" id="btn-dl-scan-pc" type="button">Escanear PC (Achar Jogos)</button>
+              <button class="glass-btn small" id="btn-dl-add-manual" type="button">+ Adicionar Jogo Manual</button>
+              <button class="glass-btn small" id="btn-dl-convert-nsz" type="button">Converter NSZ → NSP</button>
+            </div>
+          </div>
+          <div id="downloaded-category-pills" class="library-filter-bar hidden"></div>
+          <div id="library-filter-pills" class="library-filter-bar"></div>
+          <div id="games-grid" class="games-grid"></div>
+          <div id="games-list-wrap" class="games-list-wrap glass-panel hidden">
+            <table class="games-table">
+              <thead>
+                <tr>
+                  <th>Título</th>
+                  <th>Console</th>
+                  <th>Formato</th>
+                  <th>Tamanho</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="games-list-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PC Launcher View -->
+        <div id="launcher-view" class="hidden">
+          <div class="launcher-top-bar glass-panel">
+            <div class="platform-pills" id="pc-platform-pills"></div>
+            <div class="launcher-actions">
+              <button class="apple-primary-btn small" id="btn-pc-add-game">+ Add Jogo (.exe)</button>
+              <button class="glass-btn small" id="btn-pc-add-folder">+ Add Pasta</button>
+              <button class="glass-btn small" id="btn-pc-rescan">Reescanear PC</button>
+            </div>
+          </div>
+
+          <div id="pc-folders-bar" class="pc-folders-bar hidden"></div>
+
+          <div id="pc-empty" class="empty-state glass-panel hidden">
+            <div class="empty-icon">🕹️</div>
+            <h3>Nenhum jogo instalado encontrado</h3>
+            <p>O Tilty procura automaticamente jogos da <strong>Steam, Epic, EA, Xbox, GOG, Ubisoft e Riot</strong>. Você também pode adicionar pastas ou arquivos <code>.exe</code> manualmente.</p>
+            <div class="onboarding-actions" style="justify-content:center;">
+              <button class="apple-primary-btn" id="btn-pc-empty-add">+ Adicionar Jogo (.exe)</button>
+              <button class="glass-btn" id="btn-pc-empty-folder">+ Adicionar Pasta</button>
+            </div>
+          </div>
+
+          <div id="pc-games-grid" class="games-grid"></div>
+        </div>
+
+        <!-- Downloads View (Game Queue + Collapsible Component Hub Sections) -->
+        <div id="downloads-view" class="hidden">
+          <div class="components-hub glass-panel">
+            <div class="dl-acc-section" data-acc="components">
+              <div class="dl-acc-header" role="button" tabindex="0">
+                <div class="dl-acc-title-wrap">
+                  <span class="dl-acc-arrow">▸</span>
+                  <h2>Central de Componentes Automáticos</h2>
+                  <span class="dl-acc-badge" id="acc-badge-components">0/8</span>
+                </div>
+                <div class="dl-acc-right" onclick="event.stopPropagation()">
+                  <button class="apple-primary-btn small" id="btn-install-all-components">Instalar Tudo Recomendado</button>
+                </div>
+              </div>
+              <div class="dl-acc-body hidden">
+                <p class="dl-acc-desc">Baixe tudo que o app precisa em 1 clique — sem instalar nada manualmente fora do programa. Cada item explica exatamente para que serve.</p>
+                <div class="components-grid" id="components-grid"></div>
+              </div>
+            </div>
+
+            <div class="dl-acc-section" data-acc="support">
+              <div class="dl-acc-header" role="button" tabindex="0">
+                <div class="dl-acc-title-wrap">
+                  <span class="dl-acc-arrow">▸</span>
+                  <h3>BIOS, Firmware e Product Keys</h3>
+                  <span class="dl-acc-badge" id="acc-badge-support">Configurar</span>
+                </div>
+              </div>
+              <div class="dl-acc-body hidden">
+                <p class="dl-acc-desc">Suba seus próprios arquivos (firmware <code>.PUP</code> do PS3, BIOS do PS2/PS1, <code>prod.keys</code> do Switch ou BIOS do RetroArch) — o app copia automaticamente para a pasta certa de cada emulador.</p>
+                <div class="support-files-grid" id="support-files-grid"></div>
+              </div>
+            </div>
+
+            <div class="dl-acc-section" data-acc="emulators">
+              <div class="dl-acc-header" role="button" tabindex="0">
+                <div class="dl-acc-title-wrap">
+                  <span class="dl-acc-arrow">▸</span>
+                  <h3>Emuladores Detectados no seu PC</h3>
+                  <span class="dl-acc-badge" id="acc-badge-emulators">0/17</span>
+                </div>
+                <div class="dl-acc-right" onclick="event.stopPropagation()">
+                  <button class="glass-btn small" id="btn-hub-rescan-emus" type="button">Verificar Emuladores</button>
+                </div>
+              </div>
+              <div class="dl-acc-body hidden">
+                <p class="dl-acc-desc">Verifica automaticamente se você já tem emuladores instalados (incluindo 3DS, Switch, Wii, PS4). Se não encontrar, clique em <strong>Selecionar .exe</strong> para apontar o seu emulador.</p>
+                <div class="emu-list" id="hub-emu-list"></div>
+              </div>
+            </div>
+
+            <div class="dl-acc-section" data-acc="sgdb">
+              <div class="dl-acc-header" role="button" tabindex="0">
+                <div class="dl-acc-title-wrap">
+                  <span class="dl-acc-arrow">▸</span>
+                  <h3>API Key do SteamGridDB (Gratuita)</h3>
+                  <span class="dl-acc-badge" id="acc-badge-sgdb">Capas e Imagens</span>
+                </div>
+                <div class="dl-acc-right" onclick="event.stopPropagation()">
+                  <button class="glass-btn small" id="btn-hub-open-sgdb" type="button">Abrir SteamGridDB ↗</button>
+                </div>
+              </div>
+              <div class="dl-acc-body hidden">
+                <p class="dl-acc-desc">Permite que o app baixe automaticamente capas verticais, logos, papéis de parede e capturas de tela para todos os seus jogos.</p>
+                <div class="sgdb-hub-form">
+                  <input type="password" id="hub-api-key-input" placeholder="Cole sua API Key do SteamGridDB aqui..." />
+                  <button class="apple-primary-btn small" id="btn-hub-save-api-key" type="button">Salvar API Key</button>
+                </div>
+                <div class="sgdb-hub-status" id="hub-api-key-status"></div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="dl-section-heading">Fila de Downloads de Jogos</h3>
+          <div id="downloads-empty" class="empty-state glass-panel">
+            <div class="empty-icon">⬇️</div>
+            <h3>Nenhum download ativo</h3>
+            <p>Clique em qualquer jogo da sua biblioteca e selecione <strong>Baixar Jogo</strong> para acompanhar tudo por aqui.</p>
+          </div>
+          <div id="downloads-list" class="downloads-list"></div>
+        </div>
+
+        <!-- In-Window Embedded Player View -->
+        <div id="player-view" class="player-view glass-panel hidden">
+          <div class="player-topbar">
+            <button class="glass-btn small" id="btn-player-back">← Voltar</button>
+            <div class="player-meta">
+              <strong id="player-title">Jogo</strong>
+              <span class="pill-tag category" id="player-console">Console</span>
+            </div>
+            <div class="player-actions">
+              <button class="glass-btn small" id="btn-player-gamepad" title="Configurar e testar controle">Controle</button>
+              <button class="glass-btn small" id="btn-player-fullscreen">Tela Cheia</button>
+              <button class="glass-btn small" id="btn-player-external">Abrir no RetroArch Externo</button>
+            </div>
+          </div>
+          <div class="player-frame-wrap">
+            <iframe id="player-iframe" allow="autoplay; fullscreen; gamepad; cross-origin-isolated" allowfullscreen></iframe>
+          </div>
+        </div>
+
+        <!-- Full-Page Game Detail View (Hero + Description + Stats + Actions) -->
+        <div id="detail-view" class="hidden">
+          <div class="detail-hero glass-panel">
+            <div class="detail-hero-backdrop" id="detail-hero-bg"></div>
+            <div class="detail-hero-scrim"></div>
+
+            <div class="detail-top-nav">
+              <button class="glass-btn small" id="btn-detail-back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+                <span>Voltar</span>
+              </button>
+
+              <div class="detail-top-right">
+                <button class="glass-btn small" id="btn-detail-refresh" title="Atualizar descrição, capa, logo e papel de parede">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+                  <span id="detail-refresh-label">Atualizar Informações</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="detail-hero-content">
+              <div class="detail-hero-left">
+                <div class="detail-logo-wrap">
+                  <img id="detail-logo-img" class="detail-logo-img hidden" alt="Logo" />
+                  <h1 class="detail-hero-title" id="detail-title">Nome do Jogo</h1>
+                </div>
+
+                <div class="detail-subtitle-row">
+                  <span class="pill-tag category" id="detail-cat-badge">Plataforma</span>
+                  <span class="pill-tag format" id="detail-format-badge">TORRENT</span>
+                  <span class="pill-tag os-tag hidden" id="detail-os-badge">Windows</span>
+                  <span class="detail-dev-line" id="detail-dev-line"></span>
+                </div>
+
+                <p class="detail-short-desc" id="detail-short-desc">Buscando sinopse e informações do jogo...</p>
+
+                <div class="detail-status-chips">
+                  <span class="status-chip" id="detail-status-chip">Não instalado</span>
+                  <span class="status-chip secondary" id="detail-playable-chip">Pronto para baixar</span>
+                </div>
+
+                <div class="detail-action-row">
+                  <button class="apple-primary-btn detail-cta" id="btn-detail-primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+                    <span id="btn-detail-primary-text">INSTALAR / BAIXAR</span>
+                  </button>
+
+                  <button class="glass-btn emu-play-btn hidden" id="btn-detail-play-emu">
+                    ▶ Jogar Agora
+                  </button>
+
+                  <button class="glass-btn hidden" id="btn-detail-play-external" title="Abrir no RetroArch ou emulador dedicado externo">
+                    Emulador Externo
+                  </button>
+
+                  <button class="glass-btn hidden" id="btn-detail-extract-zip">
+                    Baixar e Extrair
+                  </button>
+
+                  <a class="glass-btn hidden" id="btn-detail-save-direct" href="#" download style="text-decoration:none;">
+                    Salvar Como...
+                  </a>
+
+                  <button class="glass-btn hidden" id="btn-detail-fav">☆ Favoritar</button>
+
+                  <button class="glass-btn" id="btn-detail-open-save">
+                    Abrir Pasta
+                  </button>
+
+                  <button class="glass-btn" id="btn-detail-customize-jump">
+                    Capa / Fundo
+                  </button>
+
+                  <button class="glass-btn hidden" id="btn-detail-convert-nsz" title="Converter arquivo .NSZ/.XCZ para .NSP/.XCI dentro do app">
+                    Converter NSZ → NSP
+                  </button>
+
+                  <button class="glass-btn hidden" id="btn-detail-dl-remove" title="Tirar da aba Jogos Baixados (mantém o arquivo no PC)">
+                    Tirar da Lista
+                  </button>
+
+                  <button class="glass-btn dl-delete-btn hidden" id="btn-detail-dl-delete" title="Apagar o arquivo do jogo do computador">
+                    Apagar do PC
+                  </button>
+                </div>
+
+                <div class="disk-warn-banner hidden" id="detail-disk-warn"></div>
+
+                <!-- Live Download Progress Box -->
+                <div class="sheet-download-box glass-subpanel hidden" id="detail-download-box" style="margin-top:14px; max-width:560px;">
+                  <div class="dl-box-top">
+                    <span id="detail-dl-status">Baixando...</span>
+                    <span id="detail-dl-percent">0%</span>
+                  </div>
+                  <div class="liquid-progress"><div class="liquid-progress-fill" id="detail-dl-bar"></div></div>
+                  <div class="dl-box-meta" id="detail-dl-meta">0 MB/s</div>
+                </div>
+
+                <!-- Live NSZ -> NSP Conversion Progress Box -->
+                <div class="sheet-download-box glass-subpanel hidden" id="detail-nsz-box" style="margin-top:10px; max-width:560px;">
+                  <div class="dl-box-top">
+                    <span id="detail-nsz-status">Convertendo NSZ → NSP...</span>
+                    <span id="detail-nsz-percent">0%</span>
+                  </div>
+                  <div class="liquid-progress"><div class="liquid-progress-fill" id="detail-nsz-bar"></div></div>
+                  <div class="dl-box-meta" id="detail-nsz-meta">Aguarde...</div>
+                </div>
+              </div>
+
+              <div class="detail-hero-right">
+                <div class="detail-cover-card" id="detail-cover-card"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4-Column Metadata Summary Strip -->
+          <div class="detail-stats-strip glass-panel">
+            <div class="stat-cell">
+              <span class="stat-label">Status</span>
+              <strong class="stat-val" id="stat-status">Não baixado</strong>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label" id="stat-format-label">Formato</span>
+              <strong class="stat-val" id="stat-format">TORRENT</strong>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Tamanho / Download</span>
+              <strong class="stat-val" id="stat-size">—</strong>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Sistema / Lançamento</span>
+              <strong class="stat-val" id="stat-system">—</strong>
+            </div>
+          </div>
+
+          <!-- Detail Sub-Tabs -->
+          <div class="detail-tabs-bar">
+            <div class="segmented-control" id="detail-subtabs">
+              <button class="seg-btn active" data-tab="overview">Visão geral</button>
+              <button class="seg-btn" data-tab="files">Arquivos e Caminhos</button>
+              <button class="seg-btn" data-tab="media">Capas e Papel de Parede</button>
+            </div>
+          </div>
+
+          <!-- Tab 1: Overview (2 columns matching screenshot) -->
+          <div id="detail-tab-overview" class="detail-overview-grid">
+            <div class="detail-col-main">
+              <div class="detail-card glass-panel">
+                <div class="guide-steps-grid" id="detail-guide-steps"></div>
+              </div>
+
+              <div class="detail-card glass-panel">
+                <h3 class="detail-card-title">Sobre o jogo</h3>
+                <p class="detail-full-desc" id="detail-full-desc">Carregando descrição...</p>
+
+                <div class="detail-tags-section hidden" id="detail-genres-wrap">
+                  <div class="tags-heading">Gêneros</div>
+                  <div class="tags-row" id="detail-genres-row"></div>
+                </div>
+
+                <div class="detail-tags-section hidden" id="detail-features-wrap">
+                  <div class="tags-heading">Recursos e compatibilidade</div>
+                  <div class="tags-row" id="detail-features-row"></div>
+                </div>
+              </div>
+
+              <div class="detail-card glass-panel hidden" id="detail-screenshots-card">
+                <div class="files-header">
+                  <h3 class="detail-card-title" style="margin-bottom:0;">Capturas de tela</h3>
+                  <span id="detail-screenshots-count">0 imagens</span>
+                </div>
+                <div class="screenshots-grid" id="detail-screenshots-grid"></div>
+              </div>
+            </div>
+
+            <div class="detail-col-side">
+              <div class="detail-card glass-panel">
+                <h3 class="detail-card-title">Detalhes do pacote</h3>
+                <div class="side-info-list" id="detail-side-info"></div>
+                <div class="side-info-actions">
+                  <button class="glass-btn small full-width" id="btn-detail-open-source-folder">Abrir Pasta de Origem</button>
+                </div>
+              </div>
+
+              <div class="detail-card glass-panel hidden" id="detail-pc-manage-card">
+                <h3 class="detail-card-title">Gerenciar no Launcher</h3>
+                <div class="cover-search-row" style="margin-bottom:10px;">
+                  <input type="text" id="detail-pc-rename-input" placeholder="Nome exibido no launcher..." />
+                  <button class="apple-primary-btn small" id="btn-detail-pc-rename">Salvar</button>
+                </div>
+                <button class="glass-btn small full-width" id="btn-detail-pc-hide">Ocultar / Remover do Launcher</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Files & Paths -->
+          <div id="detail-tab-files" class="detail-card glass-panel hidden">
+            <div class="files-header">
+              <span id="detail-files-heading">Arquivos incluídos</span>
+              <span id="detail-files-count">0 arquivos</span>
+            </div>
+            <div class="files-list tall" id="detail-files-list"></div>
+          </div>
+
+          <!-- Tab 3: Customize Covers & Hero Wallpaper -->
+          <div id="detail-tab-media" class="detail-media-grid hidden">
+            <div class="detail-card glass-panel">
+              <div class="cover-picker-header">
+                <span>Capa Vertical (2:3) — SteamGridDB</span>
+                <button class="glass-btn small" id="btn-detail-pick-local-cover">Escolher Imagem Local</button>
+              </div>
+              <div class="cover-search-row">
+                <input type="text" id="detail-cover-query" placeholder="Buscar capa pelo nome..." />
+                <button class="apple-primary-btn small" id="btn-detail-search-cover">Buscar Capa</button>
+              </div>
+              <div class="cover-results-grid" id="detail-cover-results"></div>
+            </div>
+
+            <div class="detail-card glass-panel">
+              <div class="cover-picker-header">
+                <span>Papel de Parede (Fundo Hero) — SteamGridDB</span>
+                <button class="glass-btn small" id="btn-detail-pick-local-hero">Escolher Imagem Local</button>
+              </div>
+              <div class="cover-search-row">
+                <input type="text" id="detail-hero-query" placeholder="Buscar papel de parede..." />
+                <button class="apple-primary-btn small" id="btn-detail-search-hero">Buscar Fundo</button>
+              </div>
+              <div class="hero-results-grid" id="detail-hero-results"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Glass Sheet Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal">
+    <div class="glass-sheet settings-sheet">
+      <div class="settings-header">
+        <div>
+          <h2>Configurações</h2>
+          <p>Personalize sua biblioteca, capas e motor de download</p>
+        </div>
+        <button class="glass-btn icon-only" id="btn-close-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <div class="setting-group glass-subpanel">
+          <label>Pasta Raiz da Biblioteca (Torrents, ZIP, RAR, 7Z, ROMs)</label>
+          <p class="setting-hint">Subpastas dentro dela (Switch, PS3, PS4, Nintendo 64...) viram categorias automáticas.</p>
+          <div class="input-with-btn">
+            <input type="text" id="set-torrents-folder" placeholder="Ex: D:\Meus Jogos" />
+            <button class="glass-btn" id="btn-pick-torrents-folder">Escolher Pasta</button>
+          </div>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <label>Pasta de Destino dos Jogos Baixados</label>
+          <p class="setting-hint">Os jogos são salvos organizados dentro de uma subpasta com o nome da categoria.</p>
+          <div class="input-with-btn">
+            <input type="text" id="set-downloads-folder" placeholder="Ex: D:\Jogos" />
+            <button class="glass-btn" id="btn-pick-downloads-folder">Escolher Pasta</button>
+          </div>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <label>SteamGridDB API Key (Capas, Logos e Papéis de Parede)</label>
+          <p class="setting-hint">
+            Faça login ou crie uma conta gratuita no SteamGridDB, gere sua chave em
+            <a href="#" id="link-steamgriddb-api" style="color:var(--accent);text-decoration:underline;font-weight:600;">steamgriddb.com/profile/preferences/api</a>
+            e cole abaixo.
+          </p>
+          <div class="input-with-btn">
+            <input type="password" id="set-api-key" placeholder="Cole sua SteamGridDB API Key..." />
+            <button class="glass-btn" id="btn-open-sgdb-site" type="button">Pegar API Key ↗</button>
+          </div>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <label>Motor de Download</label>
+          <p class="setting-hint" id="set-engine-hint">Escolha entre baixar dentro da Biblioteca Torrent Tilty ou abrir no qBittorrent.</p>
+          <div class="radio-cards">
+            <label class="radio-card">
+              <input type="radio" name="dl-mode" value="internal" id="mode-internal" />
+              <div>
+                <strong>Motor Interno (Tilty)</strong>
+                <span id="internal-engine-badge">Baixa direto dentro do app com barra de progresso</span>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="dl-mode" value="qbittorrent" id="mode-qbit" />
+              <div>
+                <strong>qBittorrent Externo</strong>
+                <span id="qbit-engine-badge">Envia o torrent direto para o qBittorrent</span>
+              </div>
+            </label>
+          </div>
+          <p class="setting-hint" id="set-7zip-status" style="margin-top:8px;"></p>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <label>Emuladores por Console (Auto-detecção + RetroArch)</label>
+          <p class="setting-hint">O app detecta emuladores instalados automaticamente. Use "Escolher" para apontar um .exe específico ou use o RetroArch como fallback.</p>
+          <div class="emu-list" id="settings-emu-list"></div>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <label>Backup de Configurações e Capas (.zip)</label>
+          <p class="setting-hint">Salve ou restaure suas configurações, favoritos, caminhos de emuladores e todas as capas/fundos baixados.</p>
+          <div class="backup-actions-row">
+            <button class="glass-btn" id="btn-backup-export" type="button">Exportar Backup (.zip)</button>
+            <button class="glass-btn" id="btn-backup-import" type="button">Importar Backup (.zip)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        <button class="glass-btn" id="btn-cancel-settings">Cancelar</button>
+        <button class="apple-primary-btn" id="btn-save-settings">Salvar e Atualizar Biblioteca</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controller Configuration Modal -->
+  <div class="modal-backdrop hidden" id="gamepad-modal">
+    <div class="glass-sheet gamepad-sheet">
+      <div class="settings-header">
+        <div>
+          <h2>Configurar Controle</h2>
+          <p>Teste seu controle USB/Bluetooth ou mapeie os botões para o player embutido.</p>
+        </div>
+        <button class="glass-btn icon-only" id="btn-close-gamepad">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="settings-body">
+        <div class="setting-group glass-subpanel">
+          <div class="gp-status-row">
+            <strong>Status do controle:</strong>
+            <span id="gp-detected-name" class="gp-badge">Nenhum controle detectado — pressione um botão</span>
+          </div>
+          <p class="setting-hint" style="margin-top:6px;">
+            O player embutido já reconhece controles Xbox/PlayStation/genéricos automaticamente. Dentro do jogo você também pode abrir o ícone de <strong>controle (⚙)</strong> na barra inferior do emulador para ajustar diretamente.
+          </p>
+        </div>
+
+        <div class="setting-group glass-subpanel">
+          <div class="gp-map-header">
+            <label>Mapeamento Rápido (clique em um botão e pressione no controle ou teclado)</label>
+            <button class="glass-btn small" id="btn-gp-reset" type="button">Restaurar Padrão</button>
+          </div>
+          <div class="gp-map-grid" id="gp-map-grid"></div>
+        </div>
+      </div>
+      <div class="settings-footer">
+        <button class="apple-primary-btn" id="btn-done-gamepad" type="button">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div class="modal-backdrop hidden" id="screenshot-lightbox">
+    <div class="lightbox-wrap">
+      <button class="glass-btn icon-only lightbox-close" id="btn-lb-close" title="Fechar (Esc)">✕</button>
+      <button class="glass-btn icon-only lightbox-nav prev" id="btn-lb-prev" title="Anterior">‹</button>
+      <img id="lb-img" alt="Captura de tela" />
+      <button class="glass-btn icon-only lightbox-nav next" id="btn-lb-next" title="Próxima">›</button>
+      <div class="lightbox-counter" id="lb-counter">1 / 1</div>
+    </div>
+  </div>
+
+  <!-- Floating Glass Toast -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/shells.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

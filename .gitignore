@@ -1,0 +1,10 @@
+# Build outputs & large binaries (upload executables/archives via GitHub Releases)
+dist/
+src/Jogos.zip
+src/nsz_portable.zip
+src/bundled_bin/
+src/bundled_emulators/
+deps/
+*.old_*.exe
+*.log
+LiquidVault.exe

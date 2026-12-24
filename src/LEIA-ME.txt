@@ -1,0 +1,47 @@
+============================================================
+  BIBLIOTECA TORRENT TILTY - GUIA RAPIDO PARA OUTRO PC
+============================================================
+
+O QUE ESTE PACOTE PRECISA NO OUTRO COMPUTADOR:
+1. Windows 10 ou Windows 11 (com Microsoft Edge, que ja vem no Windows).
+2. qBittorrent instalado (necessario apenas para baixar arquivos .torrent).
+   - Se o outro computador ainda nao tiver o qBittorrent:
+     Execute o arquivo "1_Instalar_qBittorrent.bat" desta pasta
+     OU baixe em: https://www.qbittorrent.org/download
+   - Para jogos em .zip, .rar, .7z ou ROMs (.z64, .iso, etc.),
+     nao precisa instalar nada extra: o programa baixa direto!
+3. (Opcional - RECOMENDADO) Execute "2_Instalar_Extras.bat" para
+   instalar automaticamente via winget:
+   - aria2 (motor interno de torrent direto dentro do app)
+   - 7-Zip (extracao automatica de arquivos .rar e .7z)
+   - RetroArch (opcional - emulador fallback para varios consoles)
+
+COMO USAR NO OUTRO COMPUTADOR:
+1. Descompacte esta pasta inteira em qualquer lugar do computador.
+2. Abra o "Biblioteca Torrent Tilty.exe".
+   (Se o Windows mostrar aviso do SmartScreen na primeira vez,
+    clique em "Mais informacoes" -> "Executar assim mesmo".)
+3. Selecione a pasta onde estao seus jogos/torrents.
+   - Cada subpasta dentro dela vira uma categoria automaticamente
+     (ex: Switch, PlayStation 3, PlayStation 4, Nintendo 64, GBA...).
+4. (Opcional) Em "Configuracoes", cole sua API Key gratuita do
+   SteamGridDB (steamgriddb.com -> Preferences -> API) e clique
+   em "Buscar Capas" para baixar todas as capas automaticamente.
+5. Aba "Meus Jogos (PC)": detecta automaticamente jogos instalados
+   na maquina (Steam, Epic, EA, Xbox, GOG, Ubisoft, Riot) e permite
+   adicionar pastas ou jogos .exe manualmente, trocar capas e abrir
+   direto pelo app.
+6. Emuladores por console: em "Configuracoes > Emuladores" o app
+   detecta automaticamente emuladores instalados (Ryujinx, RPCS3,
+   PCSX2, DuckStation, mGBA, Project64, Snes9x, RetroArch, etc.)
+   e permite abrir ROMs e jogos baixados com 1 clique.
+7. Backup: em "Configuracoes", voce pode Exportar/Importar um
+   arquivo .zip com todas as configuracoes, favoritos, emuladores
+   e capas salvas.
+
+MODO PORTATIL (OPCIONAL):
+- Por padrao, as configuracoes e capas em cache ficam salvas no
+  computador em %LocalAppData%\BibliotecaTorrentTilty.
+- Se quiser levar suas configuracoes e capas junto em um pendrive,
+  crie uma pasta vazia chamada "TiltyData" ao lado do .exe.
+============================================================

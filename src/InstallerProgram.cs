@@ -1,0 +1,577 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace TiltyInstaller
+{
+    static class InstallerProgram
+    {
+        [STAThread]
+        static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new SetupForm());
+        }
+    }
+
+    public class SetupForm : Form
+    {
+        private TextBox _pathBox;
+        private CheckBox _chkDesktop;
+        private CheckBox _chkStartMenu;
+        private CheckBox _chkLaunchAfter;
+        private ProgressBar _progress;
+        private Label _statusLabel;
+        private Button _btnInstall;
+        private Button _btnCancel;
+        private Button _btnBrowse;
+        private bool _installing;
+        private bool _completed;
+
+        private readonly string _defaultInstallDir;
+
+        public SetupForm()
+        {
+            string localPrograms = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "BibliotecaTiltiGame"
+            );
+            _defaultInstallDir = localPrograms;
+
+            Text = "Instalador — BibliotecaTiltiGame";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = true;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(560, 415);
+            BackColor = Color.FromArgb(20, 24, 34);
+            ForeColor = Color.White;
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+
+            try
+            {
+                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
+            catch { }
+
+            BuildUi();
+        }
+
+        private void BuildUi()
+        {
+            // Header banner
+            Panel header = new Panel
+            {
+                Location = new Point(0, 0),
+                Size = new Size(560, 96),
+                BackColor = Color.FromArgb(14, 18, 28)
+            };
+            Controls.Add(header);
+
+            PictureBox pic = new PictureBox
+            {
+                Location = new Point(22, 22),
+                Size = new Size(52, 52),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Transparent
+            };
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("TiltySetup.icon.png"))
+                {
+                    if (s != null) pic.Image = Image.FromStream(s);
+                }
+            }
+            catch { }
+            header.Controls.Add(pic);
+
+            Label title = new Label
+            {
+                Text = "BibliotecaTiltiGame",
+                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(88, 20),
+                AutoSize = true
+            };
+            header.Controls.Add(title);
+
+            Label sub = new Label
+            {
+                Text = "Assistente de Instalação — Biblioteca, Downloads, Emuladores e Launcher PC",
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(165, 180, 205),
+                Location = new Point(89, 53),
+                AutoSize = true
+            };
+            header.Controls.Add(sub);
+
+            Panel divider = new Panel
+            {
+                Location = new Point(0, 96),
+                Size = new Size(560, 1),
+                BackColor = Color.FromArgb(45, 58, 82)
+            };
+            Controls.Add(divider);
+
+            // Body
+            Label desc = new Label
+            {
+                Text = "Este assistente vai instalar o BibliotecaTiltiGame no seu computador.\n" +
+                       "Após abrir, você poderá baixar emuladores (RetroArch, RPCS3, Xenia, PCSX2,\n" +
+                       "DuckStation, PPSSPP), motor aria2, 7-Zip e jogos direto pelo app.",
+                ForeColor = Color.FromArgb(215, 222, 238),
+                Location = new Point(24, 114),
+                Size = new Size(512, 56)
+            };
+            Controls.Add(desc);
+
+            Label lblDir = new Label
+            {
+                Text = "Pasta de instalação:",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(24, 180),
+                AutoSize = true
+            };
+            Controls.Add(lblDir);
+
+            _pathBox = new TextBox
+            {
+                Text = _defaultInstallDir,
+                Location = new Point(24, 206),
+                Size = new Size(412, 27),
+                BackColor = Color.FromArgb(30, 36, 50),
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            Controls.Add(_pathBox);
+
+            _btnBrowse = new Button
+            {
+                Text = "Procurar...",
+                Location = new Point(444, 204),
+                Size = new Size(92, 29),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(42, 50, 70),
+                ForeColor = Color.White
+            };
+            _btnBrowse.FlatAppearance.BorderColor = Color.FromArgb(75, 90, 120);
+            _btnBrowse.Click += delegate
+            {
+                using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+                {
+                    fbd.Description = "Escolha a pasta para instalar o Biblioteca Torrent Tilty";
+                    fbd.SelectedPath = _pathBox.Text;
+                    if (fbd.ShowDialog(this) == DialogResult.OK)
+                    {
+                        _pathBox.Text = Path.Combine(fbd.SelectedPath, "BibliotecaTiltiGame");
+                    }
+                }
+            };
+            Controls.Add(_btnBrowse);
+
+            _chkDesktop = new CheckBox
+            {
+                Text = "Criar atalho na Área de Trabalho",
+                Checked = true,
+                Location = new Point(24, 248),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(220, 228, 242)
+            };
+            Controls.Add(_chkDesktop);
+
+            _chkStartMenu = new CheckBox
+            {
+                Text = "Criar atalho no Menu Iniciar",
+                Checked = true,
+                Location = new Point(24, 274),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(220, 228, 242)
+            };
+            Controls.Add(_chkStartMenu);
+
+            _chkLaunchAfter = new CheckBox
+            {
+                Text = "Abrir BibliotecaTiltiGame ao concluir a instalação",
+                Checked = true,
+                Location = new Point(24, 300),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(220, 228, 242)
+            };
+            Controls.Add(_chkLaunchAfter);
+
+            _statusLabel = new Label
+            {
+                Text = "Pronto para instalar.",
+                Location = new Point(24, 330),
+                Size = new Size(512, 20),
+                ForeColor = Color.FromArgb(145, 195, 255),
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Regular)
+            };
+            Controls.Add(_statusLabel);
+
+            _progress = new ProgressBar
+            {
+                Location = new Point(24, 350),
+                Size = new Size(512, 12),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0
+            };
+            Controls.Add(_progress);
+
+            _btnCancel = new Button
+            {
+                Text = "Cancelar",
+                Location = new Point(328, 374),
+                Size = new Size(96, 30),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(36, 42, 58),
+                ForeColor = Color.White
+            };
+            _btnCancel.FlatAppearance.BorderColor = Color.FromArgb(70, 82, 108);
+            _btnCancel.Click += delegate { if (!_installing) Close(); };
+            Controls.Add(_btnCancel);
+
+            _btnInstall = new Button
+            {
+                Text = "Instalar Agora",
+                Location = new Point(432, 374),
+                Size = new Size(104, 30),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(10, 132, 255),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+            _btnInstall.FlatAppearance.BorderSize = 0;
+            _btnInstall.Click += OnInstallClick;
+            Controls.Add(_btnInstall);
+        }
+
+        private void OnInstallClick(object sender, EventArgs e)
+        {
+            if (_completed)
+            {
+                Close();
+                return;
+            }
+            if (_installing) return;
+
+            string installDir = (_pathBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(installDir))
+            {
+                MessageBox.Show(this, "Escolha uma pasta de instalação válida.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _installing = true;
+            _btnInstall.Enabled = false;
+            _btnCancel.Enabled = false;
+            _btnBrowse.Enabled = false;
+            _pathBox.Enabled = false;
+            bool createDesktop = _chkDesktop.Checked;
+            bool createStartMenu = _chkStartMenu.Checked;
+            bool launchAfter = _chkLaunchAfter.Checked;
+
+            Thread t = new Thread((ThreadStart)delegate
+            {
+                try
+                {
+                    SetStatus("Preparando pasta de instalação...", 10);
+                    if (!Directory.Exists(installDir)) Directory.CreateDirectory(installDir);
+
+                    SetStatus("Extraindo arquivos do BibliotecaTiltiGame...", 25);
+                    string tempZip = Path.Combine(Path.GetTempPath(), "tilty_payload_" + Guid.NewGuid().ToString("N") + ".zip");
+                    try
+                    {
+                        Assembly asm = Assembly.GetExecutingAssembly();
+                        using (Stream res = asm.GetManifestResourceStream("TiltySetup.payload.zip"))
+                        {
+                            if (res == null) throw new Exception("Pacote interno do instalador não encontrado.");
+                            using (FileStream fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
+                            {
+                                res.CopyTo(fs);
+                            }
+                        }
+
+                        using (ZipArchive arch = ZipFile.OpenRead(tempZip))
+                        {
+                            int total = Math.Max(1, arch.Entries.Count);
+                            int done = 0;
+                            string fullRoot = Path.GetFullPath(installDir);
+                            foreach (ZipArchiveEntry entry in arch.Entries)
+                            {
+                                done++;
+                                if (string.IsNullOrEmpty(entry.Name)) continue;
+                                string outPath = Path.GetFullPath(Path.Combine(installDir, entry.FullName));
+                                if (!outPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                                string parent = Path.GetDirectoryName(outPath);
+                                if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent))
+                                    Directory.CreateDirectory(parent);
+                                entry.ExtractToFile(outPath, true);
+                                int pct = 30 + (int)((done * 45.0) / total);
+                                SetStatus("Instalando: " + entry.Name, pct);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                    }
+
+                    string exePath = Path.Combine(installDir, "BibliotecaTiltiGame.exe");
+
+                    // Auto-extract emulators.7z (next to Setup.exe or inside installDir) into <installDir>\emulators
+                    string sideEmu7z = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "emulators.7z");
+                    string installedEmu7z = Path.Combine(installDir, "emulators.7z");
+                    string emu7zToExtract = File.Exists(installedEmu7z) ? installedEmu7z : (File.Exists(sideEmu7z) ? sideEmu7z : "");
+                    string sevenZipExe = Path.Combine(installDir, "bin", "7z.exe");
+                    if (!string.IsNullOrEmpty(emu7zToExtract) && File.Exists(sevenZipExe))
+                    {
+                        SetStatus("Descompactando emuladores (RetroArch, RPCS3, Xenia, DuckStation, PPSSPP)...", 68);
+                        string emuDest = Path.Combine(installDir, "emulators");
+                        if (!Directory.Exists(emuDest)) Directory.CreateDirectory(emuDest);
+                        ProcessStartInfo szPsi = new ProcessStartInfo();
+                        szPsi.FileName = sevenZipExe;
+                        szPsi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", emuDest, emu7zToExtract);
+                        szPsi.CreateNoWindow = true;
+                        szPsi.UseShellExecute = false;
+                        szPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                        using (Process p = Process.Start(szPsi))
+                        {
+                            if (p != null) p.WaitForExit();
+                        }
+                        if (File.Exists(installedEmu7z))
+                        {
+                            try { File.Delete(installedEmu7z); } catch { }
+                        }
+                    }
+
+                    // Auto-extract Jogos.zip OR split Jogos.zip.001/.002 (next to Setup.exe or inside installDir) into <installDir>\Jogos
+                    string installedJogosZip = Path.Combine(installDir, "Jogos.zip");
+                    string sideJogosZip = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip");
+                    string sideJogosSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip.001");
+                    string jogosZipToExtract = File.Exists(installedJogosZip) ? installedJogosZip : (File.Exists(sideJogosZip) ? sideJogosZip : "");
+                    if (!string.IsNullOrEmpty(jogosZipToExtract))
+                    {
+                        SetStatus("Descompactando biblioteca de Jogos...", 76);
+                        string jogosDest = Path.Combine(installDir, "Jogos");
+                        if (!Directory.Exists(jogosDest)) Directory.CreateDirectory(jogosDest);
+                        using (ZipArchive jArch = ZipFile.OpenRead(jogosZipToExtract))
+                        {
+                            string fullJogosRoot = Path.GetFullPath(jogosDest);
+                            foreach (ZipArchiveEntry jEntry in jArch.Entries)
+                            {
+                                if (string.IsNullOrEmpty(jEntry.Name)) continue;
+                                string outJ = Path.GetFullPath(Path.Combine(jogosDest, jEntry.FullName));
+                                if (!outJ.StartsWith(fullJogosRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                                string pJ = Path.GetDirectoryName(outJ);
+                                if (!string.IsNullOrEmpty(pJ) && !Directory.Exists(pJ)) Directory.CreateDirectory(pJ);
+                                jEntry.ExtractToFile(outJ, true);
+                            }
+                        }
+                        if (File.Exists(installedJogosZip))
+                        {
+                            try { File.Delete(installedJogosZip); } catch { }
+                        }
+                    }
+                    else if (File.Exists(sideJogosSplit) && File.Exists(sevenZipExe))
+                    {
+                        SetStatus("Descompactando biblioteca de Jogos (partes .001/.002)...", 76);
+                        string jogosDest = Path.Combine(installDir, "Jogos");
+                        if (!Directory.Exists(jogosDest)) Directory.CreateDirectory(jogosDest);
+                        ProcessStartInfo jPsi = new ProcessStartInfo();
+                        jPsi.FileName = sevenZipExe;
+                        jPsi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", jogosDest, sideJogosSplit);
+                        jPsi.CreateNoWindow = true;
+                        jPsi.UseShellExecute = false;
+                        jPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                        using (Process p = Process.Start(jPsi))
+                        {
+                            if (p != null) p.WaitForExit();
+                        }
+                    }
+
+                    SetStatus("Criando desinstalador...", 84);
+                    string uninsBat = Path.Combine(installDir, "Desinstalar_TiltiGame.bat");
+                    string uninsContent =
+                        "@echo off\r\n" +
+                        "title Desinstalar BibliotecaTiltiGame\r\n" +
+                        "echo Desinstalando BibliotecaTiltiGame...\r\n" +
+                        "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BibliotecaTiltiGame\" /f >nul 2>nul\r\n" +
+                        "del /f /q \"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BibliotecaTiltiGame.lnk") + "\" >nul 2>nul\r\n" +
+                        "del /f /q \"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BibliotecaTiltiGame.lnk") + "\" >nul 2>nul\r\n" +
+                        "echo Atalhos removidos. Voce pode fechar esta janela.\r\n" +
+                        "start \"\" cmd /c \"timeout /t 2 >nul & rmdir /s /q \\\"" + installDir + "\\\"\"\r\n";
+                    File.WriteAllText(uninsBat, uninsContent);
+
+                    SetStatus("Criando atalhos...", 90);
+                    if (createDesktop)
+                    {
+                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BibliotecaTiltiGame.lnk");
+                        CreateShortcut(lnk, exePath, installDir, "BibliotecaTiltiGame");
+                    }
+                    if (createStartMenu)
+                    {
+                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BibliotecaTiltiGame.lnk");
+                        CreateShortcut(lnk, exePath, installDir, "BibliotecaTiltiGame");
+                    }
+
+                    SetStatus("Registrando em Aplicativos Instalados...", 92);
+                    RegisterUninstaller(installDir, exePath, uninsBat);
+
+                    if (!IsWebView2Installed())
+                    {
+                        SetStatus("Instalando componente WebView2 do Windows...", 96);
+                        InstallWebView2Runtime();
+                    }
+
+                    SetStatus("✓ Instalação concluída com sucesso!", 100);
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _installing = false;
+                        _completed = true;
+                        _btnInstall.Text = "Concluir";
+                        _btnInstall.Enabled = true;
+                        _btnInstall.BackColor = Color.FromArgb(48, 190, 90);
+                        if (launchAfter && File.Exists(exePath))
+                        {
+                            try { Process.Start(new ProcessStartInfo { FileName = exePath, WorkingDirectory = installDir, UseShellExecute = true }); } catch { }
+                            Close();
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _installing = false;
+                        _btnInstall.Enabled = true;
+                        _btnCancel.Enabled = true;
+                        _btnBrowse.Enabled = true;
+                        _pathBox.Enabled = true;
+                        _statusLabel.Text = "Erro: " + ex.Message;
+                        _statusLabel.ForeColor = Color.FromArgb(255, 130, 120);
+                        MessageBox.Show(this, "Falha durante a instalação:\n\n" + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    });
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void SetStatus(string text, int pct)
+        {
+            if (IsDisposed) return;
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    _statusLabel.Text = text;
+                    _progress.Value = Math.Max(0, Math.Min(100, pct));
+                });
+            }
+            catch { }
+        }
+
+        private static void CreateShortcut(string lnkPath, string targetPath, string workingDir, string description)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                object shell = Activator.CreateInstance(t);
+                object shortcut = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                Type st = shortcut.GetType();
+                st.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
+                st.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
+                st.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { description });
+                st.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath + ",0" });
+                st.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+                Marshal.FinalReleaseComObject(shortcut);
+                Marshal.FinalReleaseComObject(shell);
+            }
+            catch { }
+        }
+
+        private static bool IsWebView2Installed()
+        {
+            string[] subKeys = new string[]
+            {
+                @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+                @"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+            };
+            for (int i = 0; i < subKeys.Length; i++)
+            {
+                try
+                {
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(subKeys[i]))
+                    {
+                        if (k != null && !string.IsNullOrEmpty(Convert.ToString(k.GetValue("pv")))) return true;
+                    }
+                }
+                catch { }
+                try
+                {
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(subKeys[i]))
+                    {
+                        if (k != null && !string.IsNullOrEmpty(Convert.ToString(k.GetValue("pv")))) return true;
+                    }
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private static void InstallWebView2Runtime()
+        {
+            string tempExe = Path.Combine(Path.GetTempPath(), "MicrosoftEdgeWebView2Setup_" + Guid.NewGuid().ToString("N") + ".exe");
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768;
+                using (System.Net.WebClient wc = new System.Net.WebClient())
+                {
+                    wc.DownloadFile("https://go.microsoft.com/fwlink/p/?LinkId=2124703", tempExe);
+                }
+                using (Process p = Process.Start(new ProcessStartInfo { FileName = tempExe, Arguments = "/silent /install", UseShellExecute = true }))
+                {
+                    if (p != null) p.WaitForExit(120000);
+                }
+            }
+            catch { }
+            finally
+            {
+                try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
+            }
+        }
+
+        private static void RegisterUninstaller(string installDir, string exePath, string uninsBat)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\BibliotecaTiltiGame"))
+                {
+                    if (key == null) return;
+                    key.SetValue("DisplayName", "BibliotecaTiltiGame");
+                    key.SetValue("DisplayVersion", "2.0");
+                    key.SetValue("Publisher", "TiltiGame");
+                    key.SetValue("InstallLocation", installDir);
+                    key.SetValue("DisplayIcon", exePath);
+                    key.SetValue("UninstallString", "\"" + uninsBat + "\"");
+                    key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                    key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+        }
+    }
+}
