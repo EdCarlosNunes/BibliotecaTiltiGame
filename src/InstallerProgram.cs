@@ -385,6 +385,7 @@ namespace TiltyInstaller
                         {
                             try { File.Delete(installedJogosZip); } catch { }
                         }
+                        FlattenNestedJogosFolder(installDir);
                     }
                     else if ((File.Exists(sideJogos7zSplit) || File.Exists(sideJogosZipSplit)) && File.Exists(sevenZipExe))
                     {
@@ -419,6 +420,7 @@ namespace TiltyInstaller
                             }
                             if (exitCode == 0)
                             {
+                                FlattenNestedJogosFolder(installDir);
                                 break;
                             }
                             MessageBox.Show(this, "Senha incorreta! Tente novamente para desbloquear a pasta de Jogos.", "Senha Inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -490,6 +492,54 @@ namespace TiltyInstaller
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        private static void FlattenNestedJogosFolder(string installDir)
+        {
+            try
+            {
+                string jogosDir = Path.Combine(installDir, "Jogos");
+                string nestedDir = Path.Combine(jogosDir, "Jogos");
+                if (!Directory.Exists(nestedDir)) return;
+
+                foreach (string subDir in Directory.GetDirectories(nestedDir))
+                {
+                    string name = Path.GetFileName(subDir);
+                    string target = Path.Combine(jogosDir, name);
+                    if (!Directory.Exists(target))
+                    {
+                        Directory.Move(subDir, target);
+                    }
+                    else
+                    {
+                        MergeDirectory(subDir, target);
+                    }
+                }
+                foreach (string file in Directory.GetFiles(nestedDir))
+                {
+                    string name = Path.GetFileName(file);
+                    string target = Path.Combine(jogosDir, name);
+                    if (File.Exists(target)) File.Delete(target);
+                    File.Move(file, target);
+                }
+                try { Directory.Delete(nestedDir, true); } catch { }
+            }
+            catch { }
+        }
+
+        private static void MergeDirectory(string sourceDir, string targetDir)
+        {
+            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+            foreach (string file in Directory.GetFiles(sourceDir))
+            {
+                string targetFile = Path.Combine(targetDir, Path.GetFileName(file));
+                if (File.Exists(targetFile)) File.Delete(targetFile);
+                File.Move(file, targetFile);
+            }
+            foreach (string subDir in Directory.GetDirectories(sourceDir))
+            {
+                MergeDirectory(subDir, Path.Combine(targetDir, Path.GetFileName(subDir)));
+            }
         }
 
         private string PromptForGamesPassword()
