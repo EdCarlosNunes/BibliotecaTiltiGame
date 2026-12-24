@@ -8,6 +8,16 @@
   <link rel="stylesheet" href="/styles.css?v=20261223l" />
 </head>
 <body>
+  <!-- Startup Loading Screen -->
+  <div id="startup-splash" class="startup-splash">
+    <div class="startup-card">
+      <img src="/icon.png" alt="BibliotecaTiltiGame" class="startup-logo" />
+      <h2>BibliotecaTiltiGame</h2>
+      <p id="startup-status">Carregando biblioteca, emuladores, capas e conquistas...</p>
+      <div class="startup-bar"><div class="startup-bar-fill"></div></div>
+    </div>
+  </div>
+
   <!-- Dynamic Apple-style ambient wallpaper -->
   <div class="wallpaper" aria-hidden="true">
     <div class="orb orb-1"></div>
@@ -30,6 +40,11 @@
           <span class="brand-name">TiltiGame</span>
           <span class="brand-sub">Biblioteca de Jogos</span>
         </div>
+      </div>
+
+      <div class="sidebar-user-card" id="sidebar-user-card" title="Ver perfil e conquistas">
+        <span class="suc-name" id="suc-name">Visitante</span>
+        <span class="suc-pts" id="suc-pts">0 pts</span>
       </div>
 
       <div class="sidebar-scroll">
@@ -63,6 +78,13 @@
             </span>
             <span class="nav-text">Downloads</span>
             <span class="nav-badge accent" id="count-downloads">0</span>
+          </button>
+
+          <button class="nav-item" data-view="trophies" id="nav-trophies">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 21h8m-4-4v4m-5-17h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4v3a3 3 0 003 3"/><path d="M17 6h3v3a3 3 0 01-3 3"/></svg>
+            </span>
+            <span class="nav-text">Conquistas</span>
           </button>
         </div>
 
@@ -106,6 +128,7 @@
           <button class="oe-tab" data-oe-tab="downloaded">Baixados</button>
           <button class="oe-tab" data-oe-tab="launcher">Meus Jogos (PC)</button>
           <button class="oe-tab" data-oe-tab="downloads">Downloads</button>
+          <button class="oe-tab" data-oe-tab="trophies">Conquistas</button>
         </div>
 
         <div class="toolbar-left">
@@ -324,6 +347,8 @@
         </div>
 
         <!-- In-Window Embedded Player View -->
+        <div id="trophies-view" class="trophies-view hidden"></div>
+
         <div id="player-view" class="player-view glass-panel hidden">
           <div class="player-topbar">
             <button class="glass-btn small" id="btn-player-back">← Voltar</button>

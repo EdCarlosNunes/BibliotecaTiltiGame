@@ -11,6 +11,8 @@ namespace LiquidVault
         private readonly NotifyIcon _trayIcon;
         private readonly Action _onOpenRequested;
         private readonly Action _onExitRequested;
+        private bool _allowExit = false;
+        private bool _shownTrayHint = false;
 
         public UiHostForm(Action onOpenRequested, Action onExitRequested)
         {
@@ -39,8 +41,13 @@ namespace LiquidVault
                 ShowAndFocus();
                 if (_onOpenRequested != null) _onOpenRequested();
             });
-            menu.Items.Add("Sair", null, delegate
+            menu.Items.Add("Testar Notificação de Troféu", null, delegate
             {
+                TrophyOverlayManager.ShowTrophy(10, "Monitoramento Ativo!", "BibliotecaTiltiGame", "gold");
+            });
+            menu.Items.Add("Sair completamente", null, delegate
+            {
+                _allowExit = true;
                 if (_onExitRequested != null) _onExitRequested();
                 Close();
             });
@@ -65,6 +72,26 @@ namespace LiquidVault
             }
             Show();
             Activate();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_allowExit && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                Hide();
+                if (!_shownTrayHint && _trayIcon != null)
+                {
+                    _shownTrayHint = true;
+                    try
+                    {
+                        _trayIcon.ShowBalloonTip(3000, "BibliotecaTiltiGame", "Minimizado na bandeja! Continuo monitorando suas conquistas em segundo plano.", ToolTipIcon.Info);
+                    }
+                    catch { }
+                }
+                return;
+            }
+            base.OnFormClosing(e);
         }
 
         protected override void Dispose(bool disposing)

@@ -33,8 +33,11 @@ $csFiles = @(
     (Join-Path $src "EmulatorManager.cs"),
     (Join-Path $src "ComponentInstaller.cs"),
     (Join-Path $src "NszConverter.cs"),
+    (Join-Path $src "XboxIsoConverter.cs"),
     (Join-Path $src "TorrentEngine.cs"),
     (Join-Path $src "FolderPickerHelper.cs"),
+    (Join-Path $src "TrophyOverlay.cs"),
+    (Join-Path $src "TrophyService.cs"),
     (Join-Path $src "ApiServer.cs"),
     (Join-Path $src "Program.cs")
 )

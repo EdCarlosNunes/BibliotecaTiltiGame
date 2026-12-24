@@ -25,6 +25,7 @@ namespace LiquidVault
             TorrentEngine engine = new TorrentEngine();
 
             UiHostForm uiHost = new UiHostForm(null, null);
+            TrophyOverlayManager.Initialize(uiHost);
             ApiServer server = new ApiServer(port, engine, uiHost);
             server.Start();
 

@@ -43,6 +43,14 @@
     gridKey: "",
     pcGridKey: "",
     metadataCache: {},
+    trophies: {
+      data: null,
+      subTab: "overview",
+      selectedGameKey: "",
+      pageGameKey: "",
+      platformFilter: "all",
+      filter: ""
+    },
     dataVersion: 0
   };
 
@@ -185,6 +193,10 @@
     }
     el("nav-launcher").classList.toggle("active", !state.detail.open && !state.player.open && state.activeView === "launcher");
     el("nav-downloads").classList.toggle("active", !state.detail.open && !state.player.open && state.activeView === "downloads");
+    if (el("nav-trophies")) {
+      el("nav-trophies").classList.toggle("active", !state.detail.open && !state.player.open && state.activeView === "trophies");
+    }
+    updateSidebarUserCard();
 
     const oeTabs = el("oe-tabs");
     if (oeTabs) {
@@ -261,6 +273,7 @@
     const libraryView = el("library-view");
     const launcherView = el("launcher-view");
     const downloadsView = el("downloads-view");
+    const trophiesView = el("trophies-view");
     const detailView = el("detail-view");
     const playerView = el("player-view");
 
@@ -268,6 +281,7 @@
       libraryView.classList.add("hidden");
       launcherView.classList.add("hidden");
       downloadsView.classList.add("hidden");
+      if (trophiesView) trophiesView.classList.add("hidden");
       detailView.classList.add("hidden");
       if (playerView) playerView.classList.remove("hidden");
       return;
@@ -278,12 +292,27 @@
       libraryView.classList.add("hidden");
       launcherView.classList.add("hidden");
       downloadsView.classList.add("hidden");
+      if (trophiesView) trophiesView.classList.add("hidden");
       detailView.classList.remove("hidden");
       renderDetailState();
       return;
     }
 
     detailView.classList.add("hidden");
+
+    if (state.activeView === "trophies") {
+      libraryView.classList.add("hidden");
+      launcherView.classList.add("hidden");
+      downloadsView.classList.add("hidden");
+      if (trophiesView) trophiesView.classList.remove("hidden");
+      el("view-title").textContent = "Conquistas";
+      el("view-subtitle").textContent = state.trophies.data && state.trophies.data.loggedIn
+        ? state.trophies.data.username
+        : "Conta local";
+      loadAndRenderTrophies();
+      return;
+    }
+    if (trophiesView) trophiesView.classList.add("hidden");
 
     if (state.activeView === "downloads") {
       libraryView.classList.add("hidden");
@@ -1373,6 +1402,23 @@
     state.activeView = "downloads";
     renderAll();
   });
+
+  if (el("nav-trophies")) {
+    el("nav-trophies").addEventListener("click", () => {
+      closeEmbeddedPlayer();
+      state.detail.open = false;
+      state.activeView = "trophies";
+      renderAll();
+    });
+  }
+  if (el("sidebar-user-card")) {
+    el("sidebar-user-card").addEventListener("click", () => {
+      closeEmbeddedPlayer();
+      state.detail.open = false;
+      state.activeView = "trophies";
+      renderAll();
+    });
+  }
 
   const oeTabsEl = el("oe-tabs");
   if (oeTabsEl) {
@@ -2615,5 +2661,872 @@
     }
   });
 
-  refreshState();
+  // ==================== TROPHYNX ACHIEVEMENTS SYSTEM ====================
+  function getTrophySvg(iconType, rarity) {
+    const colorMap = {
+      bronze: "#e2954e",
+      silver: "#e2e8f0",
+      gold: "#f7c95c",
+      platinum: "#60a5fa"
+    };
+    const c = colorMap[rarity] || "#f7c95c";
+    if (iconType === "controller" || iconType === "gamepad") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="5"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="${c}"/><circle cx="17.5" cy="13" r="1" fill="${c}"/></svg>`;
+    }
+    if (iconType === "clock") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`;
+    }
+    if (iconType === "star") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="${c}" fill-opacity="0.2" stroke="${c}" stroke-width="1.9"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.5 5.8 21 7 14 2 9.3 9 8.5 12 2"/></svg>`;
+    }
+    if (iconType === "crown" || iconType === "platinum") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="${c}" fill-opacity="0.22" stroke="${c}" stroke-width="1.9"><path d="M3 18h18l-2-10-4.5 4L12 5l-2.5 7L5 8l-2 10z"/></svg>`;
+    }
+    if (iconType === "flame") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="${c}" fill-opacity="0.2" stroke="${c}" stroke-width="1.9"><path d="M12 2c1 4-2 6-2 10a4 4 0 008 0c0-3-2-5-2-8 2.5 2 4 5 4 8a8 8 0 11-16 0c0-4 3-7 8-10z"/></svg>`;
+    }
+    if (iconType === "medal") {
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9"><circle cx="12" cy="14" r="6"/><path d="M9 3h6l-1.5 5h-3L9 3z"/></svg>`;
+    }
+    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="${c}" fill-opacity="0.2" stroke="${c}" stroke-width="1.9"><path d="M8 21h8m-4-4v4m-5-17h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4v3a3 3 0 003 3"/><path d="M17 6h3v3a3 3 0 01-3 3"/></svg>`;
+  }
+
+  function formatPlaytime(sec) {
+    sec = Number(sec || 0);
+    if (sec < 60) return sec + "s";
+    const mins = Math.floor(sec / 60);
+    if (mins < 60) return mins + " min";
+    const hrs = (sec / 3600).toFixed(1);
+    return hrs + " h";
+  }
+
+  function formatTicksDate(ticks) {
+    if (!ticks) return "";
+    try {
+      const ms = (Number(ticks) - 621355968000000000) / 10000;
+      const d = new Date(ms);
+      if (isNaN(d.getTime())) return "";
+      return d.toLocaleDateString("pt-BR");
+    } catch {
+      return "";
+    }
+  }
+
+  function updateSidebarUserCard() {
+    const nameEl = el("suc-name");
+    const ptsEl = el("suc-pts");
+    const d = state.trophies && state.trophies.data;
+    if (nameEl) {
+      nameEl.textContent = (d && d.loggedIn && d.username) ? d.username : "Visitante";
+    }
+    if (ptsEl) {
+      const pts = d ? Number(d.totalPoints || 0) : 0;
+      ptsEl.textContent = pts.toLocaleString("pt-BR") + " pts";
+    }
+  }
+
+  async function loadAndRenderTrophies() {
+    try {
+      const res = await fetch("/api/trophies/state");
+      const data = await res.json();
+      state.trophies.data = data;
+      updateSidebarUserCard();
+      renderTrophiesHub();
+    } catch (e) {
+      const host = el("trophies-view");
+      if (host) host.innerHTML = `<div class="tnx-panel">Erro ao carregar conquistas: ${escapeHtml(String(e))}</div>`;
+    }
+  }
+
+  function renderTrophyShellThumb(g) {
+    if (window.TiltyShells) {
+      const isPc = (g.gameKey || "").startsWith("pc_");
+      const cType = isPc
+        ? TiltyShells.detectConsoleType("PC", "EXE", g.platform || "PC")
+        : TiltyShells.detectConsoleType(g.platform || "", "", "");
+      return `<div class="tnx-shell-thumb">${TiltyShells.renderConsoleShell({
+        consoleType: cType,
+        coverUrl: g.coverUrl || "",
+        title: g.title || "",
+        initials: getInitials(g.title || "?")
+      })}</div>`;
+    }
+    return `<div class="tnx-tile-art">${g.coverUrl ? `<img src="${escapeHtml(g.coverUrl)}" onerror="this.style.display='none'" alt="" />` : escapeHtml((g.title || "?").charAt(0).toUpperCase())}</div>`;
+  }
+
+  function normalizeTrophyPlatform(p) {
+    const low = (p || "").toLowerCase();
+    if (low.includes("switch")) return "Nintendo Switch";
+    if (low.includes("xbox")) return "Xbox 360";
+    if (low.includes("ps3") || low.includes("playstation 3")) return "PlayStation 3";
+    if (low.includes("ps2") || low.includes("playstation 2")) return "PlayStation 2";
+    if (low.includes("ps1") || low.includes("playstation 1") || low.includes("psx")) return "PlayStation 1";
+    if (low.includes("psp")) return "PSP";
+    if (low.includes("gba") || low.includes("game boy advance")) return "GBA";
+    if (low.includes("snes") || low.includes("super nintendo")) return "SNES";
+    if (low.includes("n64")) return "N64";
+    if (low.includes("nds")) return "NDS";
+    if (low === "steam" || low === "epic" || low === "ea" || low === "gog" || low === "manual" || low === "pc" || low === "ubisoft" || low === "riot") return "PC";
+    return p || "Outros";
+  }
+
+  function renderTrophyBadgeHtml(ach) {
+    if (ach.badgeUrl) {
+      return `<div class="tnx-ach-badge ${ach.rarity || "bronze"}"><img src="${escapeHtml(ach.badgeUrl)}" alt="" /></div>`;
+    }
+    return `<div class="tnx-ach-badge ${ach.rarity || "bronze"}">${getTrophySvg(ach.iconType, ach.rarity)}</div>`;
+  }
+
+  function renderTrophiesHub() {
+    const host = el("trophies-view");
+    const d = state.trophies.data;
+    if (!host || !d) return;
+
+    const games = d.games || [];
+    const rar = d.rarities || { bronze: 0, silver: 0, gold: 0, platinum: 0 };
+    const pctTotal = d.totalPossible > 0 ? Math.round((d.totalUnlocked * 100) / d.totalPossible) : 0;
+
+    if (!d.loggedIn && state.trophies.subTab !== "accounts") {
+      state.trophies.subTab = "accounts";
+    }
+
+    const subTab = state.trophies.subTab || "overview";
+
+    let sidebarHtml = `
+      <aside class="tnx-sidebar">
+        <div class="tnx-brand">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8m-4-4v4m-5-17h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4v3a3 3 0 003 3"/><path d="M17 6h3v3a3 3 0 01-3 3"/></svg>
+          <span>Tilty Troféus</span>
+        </div>
+        <div class="tnx-player-card">
+          <div class="tnx-player-name">
+            <span>${d.loggedIn ? escapeHtml(d.username) : "Sem conta ativa"}</span>
+            ${d.loggedIn ? `<button class="glass-btn small" id="tnx-btn-logout" title="Trocar ou sair da conta">Sair</button>` : ""}
+          </div>
+          <div class="tnx-player-points">${(d.totalPoints || 0).toLocaleString("pt-BR")}<span>pontos</span></div>
+          <div class="tnx-player-sub">${d.totalUnlocked || 0} / ${d.totalPossible || 0} conquistas • ${pctTotal}%</div>
+          <div class="tnx-rarity-row">
+            <span class="tnx-r-dot bronze"><i></i>${rar.bronze || 0}</span>
+            <span class="tnx-r-dot silver"><i></i>${rar.silver || 0}</span>
+            <span class="tnx-r-dot gold"><i></i>${rar.gold || 0}</span>
+            <span class="tnx-r-dot platinum"><i></i>${rar.platinum || 0}</span>
+          </div>
+        </div>
+        <nav class="tnx-nav">
+          <button class="tnx-nav-btn ${subTab === "overview" ? "active" : ""}" data-tnx-tab="overview">Visão Geral</button>
+          <button class="tnx-nav-btn ${subTab === "library" || subTab === "game" ? "active" : ""}" data-tnx-tab="library">Biblioteca (${games.length})</button>
+          <button class="tnx-nav-btn ${subTab === "recent" ? "active" : ""}" data-tnx-tab="recent">Recentes</button>
+          <button class="tnx-nav-btn ${subTab === "accounts" ? "active" : ""}" data-tnx-tab="accounts">Contas & Backup</button>
+        </nav>
+        <div style="margin-top:auto;font-size:11px;color:#7388ad;line-height:1.4;">
+          Salvo localmente em:<br><span style="color:#a7bddf;word-break:break-all;">${escapeHtml(d.storageDir || "")}</span>
+        </div>
+      </aside>
+    `;
+
+    let mainHtml = "";
+    if (subTab === "overview") {
+      const topGames = games.slice(0, 5);
+      const recentUnlocks = (d.recentUnlocks || []).slice(0, 5);
+      const almostDone = games.filter((g) => g.percent > 0 && g.percent < 100).sort((a, b) => b.percent - a.percent).slice(0, 5);
+
+      mainHtml = `
+        <div class="tnx-header-row">
+          <div>
+            <h2 class="tnx-title">Visão Geral</h2>
+            <div class="tnx-subtitle">${games.filter((g) => g.launches > 0).length} jogos iniciados • ${formatPlaytime(d.totalSeconds)} jogadas • ${d.completedGames || 0} platinados</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="tnx-gold-btn" id="tnx-scan-pc">Escanear Jogos & Saves do PC</button>
+            <button class="glass-btn small" id="tnx-test-toast">Testar Notificação Azul</button>
+          </div>
+        </div>
+
+        <div class="tnx-recent-strip">
+          ${topGames.length ? topGames.map((g) => `
+            <div class="tnx-game-tile" data-tnx-open-game="${escapeHtml(g.gameKey)}">
+              ${renderTrophyShellThumb(g)}
+              <div class="tnx-tile-meta">
+                <div class="tnx-tile-name">${escapeHtml(g.title)}</div>
+                <div class="tnx-tile-prog">${g.unlockedCount} / ${g.totalCount} • ${g.percent}%</div>
+              </div>
+            </div>
+          `).join("") : `<div class="tnx-panel" style="grid-column:1/-1;">Nenhum jogo encontrado ainda. Adicione ou baixe jogos na biblioteca!</div>`}
+        </div>
+
+        <div class="tnx-kpi-grid">
+          <div class="tnx-kpi-card"><div class="tnx-kpi-val">${(d.totalPoints || 0).toLocaleString("pt-BR")} pts</div><div class="tnx-kpi-lbl">Pontuação Total</div></div>
+          <div class="tnx-kpi-card"><div class="tnx-kpi-val">${d.totalUnlocked || 0} / ${d.totalPossible || 0}</div><div class="tnx-kpi-lbl">Conquistas Desbloqueadas</div></div>
+          <div class="tnx-kpi-card"><div class="tnx-kpi-val">${formatPlaytime(d.totalSeconds)}</div><div class="tnx-kpi-lbl">Tempo Total Jogado</div></div>
+        </div>
+
+        <div class="tnx-two-col">
+          <div class="tnx-panel">
+            <h3>Últimas Conquistas</h3>
+            <div class="tnx-ach-list">
+              ${recentUnlocks.length ? recentUnlocks.map((u) => `
+                <div class="tnx-ach-row unlocked">
+                  ${renderTrophyBadgeHtml(u)}
+                  <div class="tnx-ach-info">
+                    <div class="tnx-ach-title">${escapeHtml(u.title)}</div>
+                    <div class="tnx-ach-desc">${escapeHtml(u.gameTitle)}</div>
+                  </div>
+                  <div class="tnx-ach-right">
+                    <div class="tnx-ach-pts">+${u.points} pts</div>
+                    <div class="tnx-ach-date">${formatTicksDate(u.unlockedTicks)}</div>
+                  </div>
+                </div>
+              `).join("") : `<div style="color:#8ea3c7;font-size:13px;">Inicie qualquer jogo para desbloquear sua primeira conquista!</div>`}
+            </div>
+          </div>
+
+          <div class="tnx-panel">
+            <h3>Quase Lá</h3>
+            <div class="tnx-ach-list">
+              ${almostDone.length ? almostDone.map((g) => `
+                <div class="tnx-ach-row" style="cursor:pointer;" data-tnx-open-game="${escapeHtml(g.gameKey)}">
+                  <div class="tnx-ach-info">
+                    <div class="tnx-ach-title">${escapeHtml(g.title)}</div>
+                    <div class="tnx-ach-desc">${g.unlockedCount} / ${g.totalCount} conquistas • ${formatPlaytime(g.playtimeSeconds)}</div>
+                    <div class="tnx-ach-bar"><div style="width:${g.percent}%"></div></div>
+                  </div>
+                  <div class="tnx-ach-right"><div class="tnx-ach-pts">${g.percent}%</div></div>
+                </div>
+              `).join("") : `<div style="color:#8ea3c7;font-size:13px;">Nenhum jogo em andamento ainda.</div>`}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (subTab === "library") {
+      const q = (state.trophies.filter || "").trim().toLowerCase();
+      const platCounts = {};
+      games.forEach((g) => {
+        const np = normalizeTrophyPlatform(g.platform);
+        platCounts[np] = (platCounts[np] || 0) + 1;
+      });
+      const platList = Object.keys(platCounts).sort();
+      const activePlat = state.trophies.platformFilter || "all";
+
+      const filtered = games.filter((g) => {
+        if (activePlat !== "all" && normalizeTrophyPlatform(g.platform) !== activePlat) return false;
+        if (q && !(g.title || "").toLowerCase().includes(q) && !(g.platform || "").toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const sel = filtered.find((g) => g.gameKey === state.trophies.selectedGameKey) || filtered[0] || null;
+
+      mainHtml = `
+        <div class="tnx-header-row">
+          <div>
+            <h2 class="tnx-title">Biblioteca de Conquistas</h2>
+            <div class="tnx-subtitle">${filtered.length} jogos • Filtre por plataforma ou clique no jogo para ver seus troféus</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button class="glass-btn small" id="tnx-fetch-covers">Atualizar Capas</button>
+            <input class="tnx-input" id="tnx-search" style="width:220px;margin:0;" placeholder="Filtrar jogo ou console..." value="${escapeHtml(state.trophies.filter || "")}" />
+          </div>
+        </div>
+
+        <div class="tnx-platform-bar">
+          <button class="tnx-plat-pill ${activePlat === "all" ? "active" : ""}" data-tnx-plat="all">Todos (${games.length})</button>
+          ${platList.map((p) => {
+            const cType = window.TiltyShells ? TiltyShells.detectConsoleType(p, "", p) : "generic";
+            const mini = window.TiltyShells ? TiltyShells.renderConsoleMiniIcon(cType) : "";
+            return `<button class="tnx-plat-pill ${activePlat === p ? "active" : ""}" data-tnx-plat="${escapeHtml(p)}">${mini}<span>${escapeHtml(p)} (${platCounts[p]})</span></button>`;
+          }).join("")}
+        </div>
+
+        ${sel ? `
+          <div class="tnx-spotlight">
+            <div class="tnx-spotlight-art" style="width:110px;height:130px;background:transparent;">
+              ${renderTrophyShellThumb(sel)}
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:11px;color:#8ab4f8;font-weight:700;text-transform:uppercase;">Jogo Selecionado • ${escapeHtml(normalizeTrophyPlatform(sel.platform))}</div>
+              <div style="font-size:20px;font-weight:800;color:#fff;margin:2px 0 4px;">${escapeHtml(sel.title)}</div>
+              <div style="font-size:13px;color:#9eb3d6;margin-bottom:10px;">${sel.unlockedCount} / ${sel.totalCount} conquistas (${sel.percent}%) • ${formatPlaytime(sel.playtimeSeconds)} jogadas</div>
+              <button class="tnx-gold-btn" data-tnx-open-game="${escapeHtml(sel.gameKey)}">Ver Conquistas</button>
+            </div>
+          </div>
+        ` : ""}
+
+        <div class="tnx-recent-strip">
+          ${filtered.map((g) => `
+            <div class="tnx-game-tile ${sel && sel.gameKey === g.gameKey ? "selected" : ""}" data-tnx-select-game="${escapeHtml(g.gameKey)}" data-tnx-open-game-dbl="${escapeHtml(g.gameKey)}">
+              ${renderTrophyShellThumb(g)}
+              <div class="tnx-tile-meta">
+                <div class="tnx-tile-name">${escapeHtml(g.title)}</div>
+                <div class="tnx-tile-prog">${g.unlockedCount} / ${g.totalCount} • ${formatPlaytime(g.playtimeSeconds)}</div>
+                <div class="tnx-ach-bar"><div style="width:${g.percent}%"></div></div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (subTab === "game") {
+      const g = games.find((x) => x.gameKey === state.trophies.pageGameKey) || games[0];
+      if (!g) {
+        mainHtml = `<div class="tnx-panel">Jogo não encontrado.</div>`;
+      } else {
+        const achs = g.achievements || [];
+        const heroFallback = g.heroUrl || g.coverUrl || "";
+        mainHtml = `
+          <div style="margin-bottom:10px;">
+            <button class="glass-btn small" id="tnx-back-lib">← Voltar para Biblioteca</button>
+          </div>
+
+          <div class="tnx-game-hero" id="tnx-game-hero">
+            <div class="tnx-game-hero-bg" id="tnx-hero-bg" style="${heroFallback ? `background-image:url('${escapeHtml(heroFallback)}');` : ""}"></div>
+            <div class="tnx-game-hero-grad"></div>
+            <div class="tnx-game-hero-content">
+              <div style="width:124px;flex-shrink:0;">
+                ${renderTrophyShellThumb(g)}
+              </div>
+              <div style="flex:1;min-width:220px;">
+                <div style="font-size:11.5px;color:#7cb3ff;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">${escapeHtml(normalizeTrophyPlatform(g.platform))}</div>
+                <h2 class="tnx-title" style="font-size:26px;margin:4px 0;">${escapeHtml(g.title)}</h2>
+                <div class="tnx-subtitle" style="font-size:13px;color:#cad6ea;">
+                  ${formatPlaytime(g.playtimeSeconds)} jogadas • ${g.launches} abertura(s) ${g.lastPlayedTicks ? "• Última vez: " + formatTicksDate(g.lastPlayedTicks) : ""}
+                </div>
+                <div style="margin:10px 0 12px;max-width:420px;">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;color:#dce6f7;margin-bottom:4px;">
+                    <span>${g.unlockedCount} / ${g.totalCount} conquistas (${g.points} pts)</span>
+                    <strong style="color:#f7c95c;">${g.percent}%</strong>
+                  </div>
+                  <div class="tnx-ach-bar" style="height:7px;"><div style="width:${g.percent}%"></div></div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <button class="glass-btn small" id="tnx-sync-ra">Sincronizar RetroAchievements</button>
+                  <button class="glass-btn small" id="tnx-sync-steam">Sincronizar Steam</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tnx-ach-list">
+            ${achs.map((a) => `
+              <div class="tnx-ach-row ${a.unlocked ? "unlocked" : "locked"}">
+                ${renderTrophyBadgeHtml(a)}
+                <div class="tnx-ach-info">
+                  <div class="tnx-ach-title">${escapeHtml(a.title)}</div>
+                  <div class="tnx-ach-desc">${escapeHtml(a.description || "")}</div>
+                  ${!a.unlocked && a.progressPct > 0 ? `<div class="tnx-ach-bar"><div style="width:${a.progressPct}%"></div></div>` : ""}
+                </div>
+                <div class="tnx-ach-right">
+                  <div class="tnx-ach-pts">+${a.points} pts</div>
+                  <div class="tnx-ach-date">${a.unlocked ? ("Desbloqueado " + formatTicksDate(a.unlockedTicks)) : (a.progressPct > 0 ? a.progressPct + "%" : "Bloqueado")}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+    } else if (subTab === "recent") {
+      const recent = d.recentUnlocks || [];
+      mainHtml = `
+        <div class="tnx-header-row">
+          <div>
+            <h2 class="tnx-title">Conquistas Recentes</h2>
+            <div class="tnx-subtitle">Histórico das últimas conquistas desbloqueadas nesta conta</div>
+          </div>
+        </div>
+        <div class="tnx-ach-list">
+          ${recent.length ? recent.map((u) => `
+            <div class="tnx-ach-row unlocked">
+              ${renderTrophyBadgeHtml(u)}
+              <div class="tnx-ach-info">
+                <div class="tnx-ach-title">${escapeHtml(u.title)}</div>
+                <div class="tnx-ach-desc">${escapeHtml(u.gameTitle)} — ${escapeHtml(u.description || "")}</div>
+              </div>
+              <div class="tnx-ach-right">
+                <div class="tnx-ach-pts">+${u.points} pts</div>
+                <div class="tnx-ach-date">${formatTicksDate(u.unlockedTicks)}</div>
+              </div>
+            </div>
+          `).join("") : `<div class="tnx-panel">Nenhuma conquista desbloqueada ainda.</div>`}
+        </div>
+      `;
+    } else if (subTab === "accounts") {
+      const accs = d.accounts || [];
+      mainHtml = `
+        <div class="tnx-header-row">
+          <div>
+            <h2 class="tnx-title">Contas Locais, Backup & APIs</h2>
+            <div class="tnx-subtitle">Tudo é salvo localmente na pasta do BibliotecaTiltiGame — sem precisar de servidor externo.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="tnx-gold-btn" id="tnx-btn-save-sync-all">Salvar e Sincronizar Todos os Jogos</button>
+            <button class="glass-btn small" id="tnx-test-toast">Testar Notificação Azul</button>
+          </div>
+        </div>
+        ${d.syncAllRunning || d.syncAllText ? `
+          <div class="tnx-panel" style="margin-bottom:14px;padding:10px 14px;border-color:rgba(96,165,250,0.4);">
+            <div style="font-size:12.5px;color:#dbeafe;font-weight:600;">${escapeHtml(d.syncAllText || "Sincronizando jogos...")}</div>
+            ${d.syncAllRunning && d.syncAllTotal > 0 ? `<div class="tnx-ach-bar" style="margin-top:6px;"><div style="width:${Math.round((d.syncAllDone * 100) / d.syncAllTotal)}%"></div></div>` : ""}
+          </div>
+        ` : ""}
+
+        <div class="tnx-auth-grid">
+          <div class="tnx-panel">
+            <h3>Criar Nova Conta Local</h3>
+            <input class="tnx-input" id="tnx-reg-user" placeholder="Nome do jogador (ex: Ed)" />
+            <input class="tnx-input" id="tnx-reg-pass" type="password" placeholder="Senha simples (opcional ou curta)" />
+            <button class="tnx-gold-btn" id="tnx-btn-register">Criar Conta e Entrar</button>
+          </div>
+
+          <div class="tnx-panel">
+            <h3>Entrar / Trocar de Conta</h3>
+            <input class="tnx-input" id="tnx-login-user" placeholder="Nome da conta" />
+            <input class="tnx-input" id="tnx-login-pass" type="password" placeholder="Senha da conta" />
+            <button class="apple-primary-btn" id="tnx-btn-login" style="padding:8px 16px;">Entrar na Conta</button>
+            ${accs.length ? `
+              <div style="margin-top:12px;">
+                <div style="font-size:12px;color:#9eb3d6;margin-bottom:6px;">Contas salvas neste PC:</div>
+                ${accs.map((a) => `
+                  <div class="tnx-account-pill">
+                    <span>${escapeHtml(a.username)} ${d.username === a.username ? "<strong style='color:#60a5fa;'>(Ativa)</strong>" : ""}</span>
+                    <button class="glass-btn small" data-tnx-pick-user="${escapeHtml(a.username)}">Selecionar</button>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+          </div>
+
+          <div class="tnx-panel">
+            <h3>Backup dos Troféus (Offline)</h3>
+            <p style="font-size:12.5px;color:#9eb3d6;margin:0 0 12px;">Exporte um arquivo <code>.json</code> com todos os seus troféus, pontos e horas jogadas para guardar ou levar para outro computador.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="apple-primary-btn" id="tnx-btn-export" style="padding:8px 14px;">Exportar Backup (.json)</button>
+              <button class="glass-btn small" id="tnx-btn-import">Importar Backup (.json)</button>
+            </div>
+          </div>
+
+          <div class="tnx-panel">
+            <h3>RetroAchievements (Opcional)</h3>
+            <p style="font-size:12.5px;color:#9eb3d6;margin:0 0 10px;">Conecte sua conta do <a href="#" id="tnx-link-ra-site" style="color:#60a5fa;text-decoration:underline;">RetroAchievements.org</a> para puxar conquistas oficiais de SNES, PS1, PS2, GBA, PSP e outros.</p>
+            <input class="tnx-input" id="tnx-ra-user" placeholder="Usuário RetroAchievements" value="${escapeHtml(d.raUsername || "")}" />
+            <input class="tnx-input" id="tnx-ra-key" placeholder="Web API Key do RetroAchievements" value="${escapeHtml(d.raApiKey || "")}" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="tnx-gold-btn" id="tnx-btn-save-ra">Salvar Chave RA</button>
+              <button class="glass-btn small" id="tnx-btn-create-ra">Criar Conta RA ↗</button>
+              <button class="glass-btn small" id="tnx-btn-open-ra">Pegar API Key ↗</button>
+            </div>
+          </div>
+
+          <div class="tnx-panel">
+            <h3>Steam Web API — Jogos Atuais de PC (Opcional)</h3>
+            <p style="font-size:12.5px;color:#9eb3d6;margin:0 0 8px;">Conecte sua <a href="#" id="tnx-link-steam-dev" style="color:#60a5fa;text-decoration:underline;">Steam Web API</a> para puxar listas e ícones oficiais de conquistas de jogos atuais de PC.</p>
+            <div style="font-size:11.5px;color:#9eb3d6;background:rgba(24,28,36,0.75);border:1px solid rgba(110,130,165,0.2);border-radius:6px;padding:8px 10px;margin-bottom:10px;line-height:1.45;">
+              <strong>Como pegar:</strong><br>
+              1. Clique em <strong>Pegar Steam API Key ↗</strong>, faça login, digite <code>BibliotecaTiltiGame</code> em Domínio, aceite e copie a chave.<br>
+              2. Clique em <strong>Ver SteamID64 ↗</strong> e copie o número de 17 dígitos (<code>76561198...</code>) logo abaixo do seu nome <em>(opcional, para marcar conquistas já ganhas na Steam)</em>.
+            </div>
+            <input class="tnx-input" id="tnx-steam-key" placeholder="Steam Web API Key (32 caracteres)" value="${escapeHtml(d.steamApiKey || "")}" />
+            <input class="tnx-input" id="tnx-steam-id" placeholder="SteamID64 (opcional, ex: 76561198...)" value="${escapeHtml(d.steamId64 || "")}" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="tnx-gold-btn" id="tnx-btn-save-steam">Salvar Chave Steam</button>
+              <button class="glass-btn small" id="tnx-btn-get-steam-key">Pegar Steam API Key ↗</button>
+              <button class="glass-btn small" id="tnx-btn-get-steam-id">Ver SteamID64 ↗</button>
+              <button class="glass-btn small" id="tnx-btn-create-steam">Criar Conta Steam ↗</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    host.innerHTML = `<div class="tnx-shell">${sidebarHtml}<div class="tnx-main">${mainHtml}</div></div>`;
+
+    // Bind events
+    host.querySelectorAll("[data-tnx-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.trophies.subTab = btn.getAttribute("data-tnx-tab");
+        renderTrophiesHub();
+      });
+    });
+
+    host.querySelectorAll("[data-tnx-open-game]").forEach((node) => {
+      node.addEventListener("click", () => {
+        state.trophies.pageGameKey = node.getAttribute("data-tnx-open-game");
+        state.trophies.subTab = "game";
+        renderTrophiesHub();
+      });
+    });
+
+    host.querySelectorAll("[data-tnx-select-game]").forEach((node) => {
+      node.addEventListener("click", () => {
+        state.trophies.selectedGameKey = node.getAttribute("data-tnx-select-game");
+        renderTrophiesHub();
+      });
+      node.addEventListener("dblclick", () => {
+        state.trophies.pageGameKey = node.getAttribute("data-tnx-open-game-dbl");
+        state.trophies.subTab = "game";
+        renderTrophiesHub();
+      });
+    });
+
+    const searchInp = el("tnx-search");
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        state.trophies.filter = searchInp.value;
+        renderTrophiesHub();
+        const again = el("tnx-search");
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      });
+    }
+
+    const backLib = el("tnx-back-lib");
+    if (backLib) {
+      backLib.addEventListener("click", () => {
+        state.trophies.subTab = "library";
+        renderTrophiesHub();
+      });
+    }
+
+    const testToastBtn = el("tnx-test-toast");
+    if (testToastBtn) {
+      testToastBtn.addEventListener("click", async () => {
+        await fetch("/api/trophies/test-toast", { method: "POST" });
+      });
+    }
+
+    const scanPcBtn = el("tnx-scan-pc");
+    if (scanPcBtn) {
+      scanPcBtn.addEventListener("click", async () => {
+        scanPcBtn.disabled = true;
+        scanPcBtn.textContent = "Escaneando PC...";
+        const res = await fetch("/api/trophies/scan-pc", { method: "POST" });
+        const out = await res.json();
+        state.trophies.data = out;
+        toast(out.scanMessage || "Varredura concluída!");
+        renderAll();
+      });
+    }
+
+    const logoutBtn = el("tnx-btn-logout");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", async () => {
+        const res = await fetch("/api/trophies/logout", { method: "POST" });
+        state.trophies.data = await res.json();
+        state.trophies.subTab = "accounts";
+        renderTrophiesHub();
+      });
+    }
+
+    const regBtn = el("tnx-btn-register");
+    if (regBtn) {
+      regBtn.addEventListener("click", async () => {
+        const username = (el("tnx-reg-user").value || "").trim();
+        const password = el("tnx-reg-pass").value || "";
+        const res = await fetch("/api/trophies/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const out = await res.json();
+        if (!res.ok) { toast(out.error || "Erro ao criar conta", "err"); return; }
+        state.trophies.data = out;
+        state.trophies.subTab = "overview";
+        toast("Conta local criada: " + username);
+        renderAll();
+      });
+    }
+
+    const loginBtn = el("tnx-btn-login");
+    if (loginBtn) {
+      loginBtn.addEventListener("click", async () => {
+        const username = (el("tnx-login-user").value || "").trim();
+        const password = el("tnx-login-pass").value || "";
+        const res = await fetch("/api/trophies/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const out = await res.json();
+        if (!res.ok) { toast(out.error || "Erro ao entrar", "err"); return; }
+        state.trophies.data = out;
+        state.trophies.subTab = "overview";
+        toast("Bem-vindo, " + username + "!");
+        renderAll();
+      });
+    }
+
+    host.querySelectorAll("[data-tnx-pick-user]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const u = b.getAttribute("data-tnx-pick-user");
+        if (el("tnx-login-user")) el("tnx-login-user").value = u;
+        if (el("tnx-login-pass")) el("tnx-login-pass").focus();
+      });
+    });
+
+    const expBtn = el("tnx-btn-export");
+    if (expBtn) {
+      expBtn.addEventListener("click", async () => {
+        const res = await fetch("/api/trophies/backup/export", { method: "POST" });
+        const out = await res.json();
+        if (!res.ok) { toast(out.error || "Erro ao exportar backup", "err"); return; }
+        if (out.ok) toast("Backup salvo em: " + out.path);
+      });
+    }
+
+    const impBtn = el("tnx-btn-import");
+    if (impBtn) {
+      impBtn.addEventListener("click", async () => {
+        const res = await fetch("/api/trophies/backup/import", { method: "POST" });
+        const out = await res.json();
+        if (!res.ok) { toast(out.error || "Erro ao importar backup", "err"); return; }
+        if (!out.cancelled) {
+          state.trophies.data = out;
+          toast("Backup importado com sucesso!");
+          renderTrophiesHub();
+        }
+      });
+    }
+
+    const saveRaBtn = el("tnx-btn-save-ra");
+    if (saveRaBtn) {
+      saveRaBtn.addEventListener("click", async () => {
+        const raUsername = (el("tnx-ra-user").value || "").trim();
+        const raApiKey = (el("tnx-ra-key").value || "").trim();
+        const res = await fetch("/api/trophies/ra-config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ raUsername, raApiKey })
+        });
+        state.trophies.data = await res.json();
+        toast("RetroAchievements salvo!");
+        renderTrophiesHub();
+      });
+    }
+
+    const openRaBtn = el("tnx-btn-open-ra");
+    if (openRaBtn) {
+      openRaBtn.addEventListener("click", () => {
+        fetch("/api/open-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: "https://retroachievements.org/controlpanel.php" })
+        });
+      });
+    }
+
+    const createRaBtn = el("tnx-btn-create-ra");
+    if (createRaBtn) {
+      createRaBtn.addEventListener("click", () => {
+        fetch("/api/open-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: "https://retroachievements.org/createaccount.php" })
+        });
+      });
+    }
+
+    const raSiteLink = el("tnx-link-ra-site");
+    if (raSiteLink) {
+      raSiteLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        fetch("/api/open-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: "https://retroachievements.org" })
+        });
+      });
+    }
+
+    const saveSteamBtn = el("tnx-btn-save-steam");
+    if (saveSteamBtn) {
+      saveSteamBtn.addEventListener("click", async () => {
+        const steamApiKey = (el("tnx-steam-key").value || "").trim();
+        const steamId64 = (el("tnx-steam-id").value || "").trim();
+        const res = await fetch("/api/trophies/steam-config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ steamApiKey, steamId64 })
+        });
+        state.trophies.data = await res.json();
+        toast("Configuração da Steam salva!");
+        renderTrophiesHub();
+      });
+    }
+
+    const steamDevLink = el("tnx-link-steam-dev");
+    if (steamDevLink) {
+      steamDevLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        fetch("/api/open-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://steamcommunity.com/dev/apikey" }) });
+      });
+    }
+    const steamKeyBtn = el("tnx-btn-get-steam-key");
+    if (steamKeyBtn) {
+      steamKeyBtn.addEventListener("click", () => {
+        fetch("/api/open-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://steamcommunity.com/dev/apikey" }) });
+      });
+    }
+    const steamIdBtn = el("tnx-btn-get-steam-id");
+    if (steamIdBtn) {
+      steamIdBtn.addEventListener("click", () => {
+        fetch("/api/open-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://store.steampowered.com/account/" }) });
+      });
+    }
+    const steamCreateBtn = el("tnx-btn-create-steam");
+    if (steamCreateBtn) {
+      steamCreateBtn.addEventListener("click", () => {
+        fetch("/api/open-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://store.steampowered.com/join/" }) });
+      });
+    }
+
+    const syncSteamBtn = el("tnx-sync-steam");
+    if (syncSteamBtn) {
+      syncSteamBtn.addEventListener("click", async () => {
+        const g = (state.trophies.data.games || []).find((x) => x.gameKey === state.trophies.pageGameKey);
+        if (!g) return;
+        syncSteamBtn.disabled = true;
+        syncSteamBtn.textContent = "Sincronizando Steam...";
+        const res = await fetch("/api/trophies/steam-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gameKey: g.gameKey, title: g.title, platform: g.platform, coverUrl: g.coverUrl })
+        });
+        const out = await res.json();
+        if (res.ok) {
+          state.trophies.data = out;
+          toast(out.syncMessage || "Steam sincronizada!");
+          renderTrophiesHub();
+        } else {
+          toast(out.syncMessage || out.error || "Não foi possível sincronizar", "err");
+          syncSteamBtn.disabled = false;
+          syncSteamBtn.textContent = "Sincronizar Steam";
+        }
+      });
+    }
+
+    host.querySelectorAll("[data-tnx-plat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.trophies.platformFilter = btn.getAttribute("data-tnx-plat") || "all";
+        renderTrophiesHub();
+      });
+    });
+
+    const fetchCovBtn = el("tnx-fetch-covers");
+    if (fetchCovBtn) {
+      fetchCovBtn.addEventListener("click", async () => {
+        fetchCovBtn.disabled = true;
+        fetchCovBtn.textContent = "Buscando capas...";
+        await fetch("/api/pc/fetch-missing-covers", { method: "POST" }).catch(() => {});
+        await fetch("/api/cover/fetch-missing", { method: "POST" }).catch(() => {});
+        toast("Busca de capas iniciada! Aguarde alguns segundos e clique em Conquistas novamente.");
+        setTimeout(() => { loadAndRenderTrophies(); }, 2500);
+      });
+    }
+
+    if (subTab === "game") {
+      const g = games.find((x) => x.gameKey === state.trophies.pageGameKey) || games[0];
+      if (g) {
+        fetch(`/api/metadata?title=${encodeURIComponent(g.title)}&platform=${encodeURIComponent(g.platform || "")}`)
+          .then((r) => r.json())
+          .then((meta) => {
+            const bg = el("tnx-hero-bg");
+            const hero = meta && (meta.heroUrl || (meta.screenshots && meta.screenshots[0]));
+            if (bg && hero) {
+              g.heroUrl = hero;
+              bg.style.backgroundImage = `url('${hero}')`;
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    const saveSyncAllBtn = el("tnx-btn-save-sync-all");
+    if (saveSyncAllBtn) {
+      saveSyncAllBtn.addEventListener("click", async () => {
+        const raUsername = (el("tnx-ra-user") ? el("tnx-ra-user").value : "").trim();
+        const raApiKey = (el("tnx-ra-key") ? el("tnx-ra-key").value : "").trim();
+        const steamApiKey = (el("tnx-steam-key") ? el("tnx-steam-key").value : "").trim();
+        const steamId64 = (el("tnx-steam-id") ? el("tnx-steam-id").value : "").trim();
+        saveSyncAllBtn.disabled = true;
+        saveSyncAllBtn.textContent = "Iniciando sincronização...";
+        const res = await fetch("/api/trophies/sync-all", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ raUsername, raApiKey, steamApiKey, steamId64 })
+        });
+        state.trophies.data = await res.json();
+        renderTrophiesHub();
+        pollSyncAllProgress();
+      });
+    }
+
+    if (d.syncAllRunning) {
+      setTimeout(() => { pollSyncAllProgress(); }, 1200);
+    }
+
+    const syncRaBtn = el("tnx-sync-ra");
+    if (syncRaBtn) {
+      syncRaBtn.addEventListener("click", async () => {
+        const g = (state.trophies.data.games || []).find((x) => x.gameKey === state.trophies.pageGameKey);
+        if (!g) return;
+        syncRaBtn.disabled = true;
+        syncRaBtn.textContent = "Sincronizando...";
+        const res = await fetch("/api/trophies/ra-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gameKey: g.gameKey, title: g.title, platform: g.platform, coverUrl: g.coverUrl })
+        });
+        const out = await res.json();
+        if (res.ok) {
+          state.trophies.data = out;
+          toast(out.syncMessage || "Sincronizado!");
+          renderTrophiesHub();
+        } else {
+          toast(out.syncMessage || out.error || "Não foi possível sincronizar", "err");
+          syncRaBtn.disabled = false;
+          syncRaBtn.textContent = "Sincronizar RetroAchievements";
+        }
+      });
+    }
+  }
+
+  async function pollSyncAllProgress() {
+    if (state._syncPollTimer) return;
+    state._syncPollTimer = setTimeout(async () => {
+      state._syncPollTimer = null;
+      try {
+        const res = await fetch("/api/trophies/state");
+        const data = await res.json();
+        state.trophies.data = data;
+        if (el("count-trophies")) el("count-trophies").textContent = (data.totalPoints || 0) + " pts";
+        if (state.activeView === "trophies") renderTrophiesHub();
+        if (data.syncAllRunning) pollSyncAllProgress();
+      } catch { }
+    }, 1200);
+  }
+
+  async function initialBoot() {
+    const stEl = el("startup-status");
+    try {
+      if (stEl) stEl.textContent = "Carregando biblioteca e jogos instalados...";
+      await refreshState();
+      if (state.settings && state.settings.torrentsRootFolder && (!state.games || state.games.length === 0)) {
+        if (stEl) stEl.textContent = "Escaneando pastas e consoles...";
+        try {
+          const scanData = await api("/api/scan", { method: "POST" });
+          applyStateData(scanData);
+        } catch { }
+      }
+      if (stEl) stEl.textContent = "Carregando perfil e conquistas...";
+      try {
+        const res = await fetch("/api/trophies/state");
+        const d = await res.json();
+        state.trophies.data = d;
+        updateSidebarUserCard();
+      } catch { }
+      renderAll();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    } catch { }
+    const splash = el("startup-splash");
+    if (splash) {
+      splash.classList.add("fade-out");
+      setTimeout(() => { splash.classList.add("hidden"); }, 300);
+    }
+  }
+
+  initialBoot();
 })();

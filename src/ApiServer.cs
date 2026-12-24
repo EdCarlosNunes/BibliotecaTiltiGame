@@ -35,6 +35,7 @@ namespace LiquidVault
         private readonly int _port;
         private readonly TorrentEngine _engine;
         private readonly ComponentInstaller _components = new ComponentInstaller();
+        private readonly TrophyService _trophies = new TrophyService();
         private readonly UiHostForm _uiHost;
         private readonly object _scanLock = new object();
         private AppSettings _settings;
@@ -641,6 +642,83 @@ namespace LiquidVault
                     WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true } });
                     return;
                 }
+                if (path == "/api/trophies/state" && method == "GET")
+                {
+                    ServeTrophiesState(stream);
+                    return;
+                }
+                if (path == "/api/trophies/register" && method == "POST")
+                {
+                    TrophyRegisterEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/login" && method == "POST")
+                {
+                    TrophyLoginEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/logout" && method == "POST")
+                {
+                    _trophies.Logout();
+                    ServeTrophiesState(stream);
+                    return;
+                }
+                if (path == "/api/trophies/complete" && method == "POST")
+                {
+                    TrophyCompleteEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/unlock" && method == "POST")
+                {
+                    TrophyUnlockEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/test-toast" && method == "POST")
+                {
+                    TrophyOverlayManager.ShowTrophy(10, "Conquista Desbloqueada!", "BibliotecaTiltiGame", "gold");
+                    WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true } });
+                    return;
+                }
+                if (path == "/api/trophies/ra-config" && method == "POST")
+                {
+                    TrophyRaConfigEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/ra-sync" && method == "POST")
+                {
+                    TrophyRaSyncEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/steam-config" && method == "POST")
+                {
+                    TrophySteamConfigEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/steam-sync" && method == "POST")
+                {
+                    TrophySteamSyncEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/trophies/backup/export" && method == "POST")
+                {
+                    TrophyBackupExportEndpoint(stream);
+                    return;
+                }
+                if (path == "/api/trophies/backup/import" && method == "POST")
+                {
+                    TrophyBackupImportEndpoint(stream);
+                    return;
+                }
+                if (path == "/api/trophies/scan-pc" && method == "POST")
+                {
+                    TrophyScanPcEndpoint(stream);
+                    return;
+                }
+                if (path == "/api/trophies/sync-all" && method == "POST")
+                {
+                    TrophySyncAllEndpoint(req, stream);
+                    return;
+                }
 
                 WriteJson(stream, 404, new Dictionary<string, object> { { "error", "Not found" } });
             }
@@ -680,6 +758,11 @@ namespace LiquidVault
                 payload["games"] = _library.Games;
                 payload["downloadedGames"] = _downloadedGames;
                 payload["pcGames"] = _pcGames;
+
+                List<GameItem> allLib = new List<GameItem>();
+                if (_library != null && _library.Games != null) allLib.AddRange(_library.Games);
+                if (_downloadedGames != null) allLib.AddRange(_downloadedGames);
+                _trophies.SetKnownGames(allLib, _pcGames);
             }
             payload["downloads"] = _engine.GetDownloads();
             try { payload["engine"] = _engine.GetEngineInfo(_settings); } catch { payload["engine"] = new EngineInfo(); }
@@ -938,6 +1021,14 @@ namespace LiquidVault
             game.LastPlayedTicks = ticks;
             _settings.PcLastPlayedTicks[game.Id] = ticks;
             SettingsStore.Save(_settings);
+
+            _trophies.StartGameSession(
+                "pc_" + game.Id,
+                game.Name,
+                string.IsNullOrEmpty(game.Platform) ? "PC" : game.Platform,
+                game.HasCover ? game.CoverUrl : "",
+                0
+            );
 
             WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true }, { "pcGame", game } });
         }
@@ -1917,6 +2008,16 @@ namespace LiquidVault
                 NszConverter.SyncSwitchKeys(emuPath);
                 EmulatorManager.EnsureSwitchGameDirInQtConfig(emuPath, Directory.Exists(catRoot) ? catRoot : gameFolder);
             }
+            if (consoleKey == "xbox360" && string.Equals(Path.GetExtension(launchTarget), ".iso", StringComparison.OrdinalIgnoreCase))
+            {
+                string xexOut, xErr;
+                if (!XboxIsoConverter.EnsurePlayableXexForIso(launchTarget, out xexOut, out xErr))
+                {
+                    WriteJson(stream, 400, new Dictionary<string, object> { { "error", xErr } });
+                    return;
+                }
+                launchTarget = xexOut;
+            }
             string selectedCore = EmulatorManager.GetSelectedRetroArchCore(consoleKey, _settings);
 
             // Auto-download the recommended RetroArch core on demand if missing
@@ -1933,6 +2034,13 @@ namespace LiquidVault
                 WriteJson(stream, 400, new Dictionary<string, object> { { "error", err } });
                 return;
             }
+            _trophies.StartGameSession(
+                "lib_" + game.Id,
+                game.Title,
+                string.IsNullOrEmpty(game.Category) ? "Emulador" : game.Category,
+                "/api/cover?id=" + Uri.EscapeDataString(game.Id),
+                0
+            );
             WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true }, { "emulator", emuPath }, { "target", launchTarget }, { "core", selectedCore } });
         }
 
@@ -2720,6 +2828,252 @@ namespace LiquidVault
                 stream.Write(body, 0, body.Length);
             }
             stream.Flush();
+        }
+
+        private void ServeTrophiesState(NetworkStream stream)
+        {
+            List<GameItem> lib = new List<GameItem>();
+            List<InstalledGameItem> pc = new List<InstalledGameItem>();
+            lock (_scanLock)
+            {
+                if (_library != null && _library.Games != null) lib.AddRange(_library.Games);
+                if (_downloadedGames != null) lib.AddRange(_downloadedGames);
+                if (_pcGames != null) pc.AddRange(_pcGames);
+            }
+            _trophies.SetKnownGames(lib, pc);
+            WriteJson(stream, 200, _trophies.GetDashboardState(lib, pc));
+        }
+
+        private void TrophyRegisterEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string username = GetBodyStr(body, "username", "");
+            string password = GetBodyStr(body, "password", "");
+            string err;
+            if (!_trophies.RegisterAccount(username, password, out err))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", err } });
+                return;
+            }
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyLoginEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string username = GetBodyStr(body, "username", "");
+            string password = GetBodyStr(body, "password", "");
+            string err;
+            if (!_trophies.LoginAccount(username, password, out err))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", err } });
+                return;
+            }
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyCompleteEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string gameKey = GetBodyStr(body, "gameKey", "");
+            string title = GetBodyStr(body, "title", "");
+            string platform = GetBodyStr(body, "platform", "");
+            string coverUrl = GetBodyStr(body, "coverUrl", "");
+            bool completed = true;
+            if (body.ContainsKey("completed") && body["completed"] is bool) completed = (bool)body["completed"];
+            _trophies.ToggleGameCompleted(gameKey, title, platform, coverUrl, completed);
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyUnlockEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string gameKey = GetBodyStr(body, "gameKey", "");
+            string trophyId = GetBodyStr(body, "trophyId", "");
+            string title = GetBodyStr(body, "title", "");
+            string platform = GetBodyStr(body, "platform", "");
+            string coverUrl = GetBodyStr(body, "coverUrl", "");
+            _trophies.UnlockSpecificTrophy(gameKey, trophyId, title, platform, coverUrl);
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyRaConfigEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string raUser = GetBodyStr(body, "raUsername", "");
+            string raKey = GetBodyStr(body, "raApiKey", "");
+            _trophies.SaveRetroAchievementsConfig(raUser, raKey);
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyRaSyncEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string gameKey = GetBodyStr(body, "gameKey", "");
+            string title = GetBodyStr(body, "title", "");
+            string platform = GetBodyStr(body, "platform", "");
+            string coverUrl = GetBodyStr(body, "coverUrl", "");
+            string msg;
+            bool ok = _trophies.SyncRetroAchievementsGame(gameKey, title, platform, coverUrl, out msg);
+            Dictionary<string, object> state = null;
+            List<GameItem> lib = new List<GameItem>();
+            List<InstalledGameItem> pc = new List<InstalledGameItem>();
+            lock (_scanLock)
+            {
+                if (_library != null && _library.Games != null) lib.AddRange(_library.Games);
+                if (_downloadedGames != null) lib.AddRange(_downloadedGames);
+                if (_pcGames != null) pc.AddRange(_pcGames);
+            }
+            state = _trophies.GetDashboardState(lib, pc);
+            state["syncOk"] = ok;
+            state["syncMessage"] = msg;
+            WriteJson(stream, ok ? 200 : 400, state);
+        }
+
+        private void TrophySteamConfigEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string steamKey = GetBodyStr(body, "steamApiKey", "");
+            string steamId = GetBodyStr(body, "steamId64", "");
+            _trophies.SaveSteamConfig(steamKey, steamId);
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophySteamSyncEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string gameKey = GetBodyStr(body, "gameKey", "");
+            string title = GetBodyStr(body, "title", "");
+            string platform = GetBodyStr(body, "platform", "");
+            string coverUrl = GetBodyStr(body, "coverUrl", "");
+            List<GameItem> lib = new List<GameItem>();
+            List<InstalledGameItem> pc = new List<InstalledGameItem>();
+            lock (_scanLock)
+            {
+                if (_library != null && _library.Games != null) lib.AddRange(_library.Games);
+                if (_downloadedGames != null) lib.AddRange(_downloadedGames);
+                if (_pcGames != null) pc.AddRange(_pcGames);
+            }
+            string msg;
+            bool ok = _trophies.SyncSteamAchievementsGame(gameKey, title, platform, coverUrl, pc, out msg);
+            Dictionary<string, object> state = _trophies.GetDashboardState(lib, pc);
+            state["syncOk"] = ok;
+            state["syncMessage"] = msg;
+            WriteJson(stream, ok ? 200 : 400, state);
+        }
+
+        private void TrophyBackupExportEndpoint(NetworkStream stream)
+        {
+            string suggested;
+            string json = _trophies.ExportActiveBackupJson(out suggested);
+            if (string.IsNullOrEmpty(json))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Faça login em uma conta antes de exportar o backup." } });
+                return;
+            }
+            string savedPath = "";
+            Exception saveEx = null;
+            _uiHost.Invoke((MethodInvoker)delegate
+            {
+                try
+                {
+                    using (SaveFileDialog sfd = new SaveFileDialog())
+                    {
+                        sfd.Title = "Salvar Backup de Troféus";
+                        sfd.Filter = "Backup de Troféus (*.json)|*.json";
+                        sfd.FileName = suggested;
+                        if (sfd.ShowDialog(_uiHost) == DialogResult.OK)
+                        {
+                            File.WriteAllText(sfd.FileName, json, Encoding.UTF8);
+                            savedPath = sfd.FileName;
+                        }
+                    }
+                }
+                catch (Exception ex) { saveEx = ex; }
+            });
+            if (saveEx != null)
+            {
+                WriteJson(stream, 500, new Dictionary<string, object> { { "error", saveEx.Message } });
+                return;
+            }
+            WriteJson(stream, 200, new Dictionary<string, object> { { "ok", !string.IsNullOrEmpty(savedPath) }, { "path", savedPath } });
+        }
+
+        private void TrophyBackupImportEndpoint(NetworkStream stream)
+        {
+            string selectedPath = "";
+            _uiHost.Invoke((MethodInvoker)delegate
+            {
+                using (OpenFileDialog ofd = new OpenFileDialog())
+                {
+                    ofd.Title = "Importar Backup de Troféus";
+                    ofd.Filter = "Backup de Troféus (*.json)|*.json";
+                    if (ofd.ShowDialog(_uiHost) == DialogResult.OK)
+                    {
+                        selectedPath = ofd.FileName;
+                    }
+                }
+            });
+            if (string.IsNullOrEmpty(selectedPath))
+            {
+                WriteJson(stream, 200, new Dictionary<string, object> { { "ok", false }, { "cancelled", true } });
+                return;
+            }
+            string raw = File.ReadAllText(selectedPath, Encoding.UTF8);
+            string err;
+            if (!_trophies.ImportBackupJson(raw, out err))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", err } });
+                return;
+            }
+            ServeTrophiesState(stream);
+        }
+
+        private void TrophyScanPcEndpoint(NetworkStream stream)
+        {
+            List<GameItem> lib = new List<GameItem>();
+            List<InstalledGameItem> pc = new List<InstalledGameItem>();
+            lock (_scanLock)
+            {
+                if (_library != null && _library.Games != null) lib.AddRange(_library.Games);
+                if (_downloadedGames != null) lib.AddRange(_downloadedGames);
+                if (_pcGames != null) pc.AddRange(_pcGames);
+            }
+            _trophies.SetKnownGames(lib, pc);
+            string msg = _trophies.ScanExistingProgressOnPc(lib, pc);
+            Dictionary<string, object> state = _trophies.GetDashboardState(lib, pc);
+            state["scanMessage"] = msg;
+            WriteJson(stream, 200, state);
+        }
+
+        private void TrophySyncAllEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            if (body.ContainsKey("raUsername") || body.ContainsKey("raApiKey"))
+            {
+                _trophies.SaveRetroAchievementsConfig(
+                    GetBodyStr(body, "raUsername", ""),
+                    GetBodyStr(body, "raApiKey", "")
+                );
+            }
+            if (body.ContainsKey("steamApiKey") || body.ContainsKey("steamId64"))
+            {
+                _trophies.SaveSteamConfig(
+                    GetBodyStr(body, "steamApiKey", ""),
+                    GetBodyStr(body, "steamId64", "")
+                );
+            }
+
+            List<GameItem> lib = new List<GameItem>();
+            List<InstalledGameItem> pc = new List<InstalledGameItem>();
+            lock (_scanLock)
+            {
+                if (_library != null && _library.Games != null) lib.AddRange(_library.Games);
+                if (_downloadedGames != null) lib.AddRange(_downloadedGames);
+                if (_pcGames != null) pc.AddRange(_pcGames);
+            }
+            _trophies.StartSyncAllGames(lib, pc);
+            ServeTrophiesState(stream);
         }
     }
 }
