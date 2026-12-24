@@ -397,7 +397,7 @@ namespace TiltyInstaller
                             string pwd = PromptForGamesPassword();
                             if (pwd == null)
                             {
-                                SetStatus("Extração de Jogos cancelada pelo usuário.", 78);
+                                SetStatus("Instalando sem a pasta de jogos (sem senha)...", 78);
                                 break;
                             }
 
@@ -505,23 +505,23 @@ namespace TiltyInstaller
                     dlg.MaximizeBox = false;
                     dlg.MinimizeBox = false;
                     dlg.StartPosition = FormStartPosition.CenterParent;
-                    dlg.ClientSize = new Size(380, 155);
+                    dlg.ClientSize = new Size(440, 160);
                     dlg.BackColor = Color.FromArgb(22, 26, 38);
                     dlg.ForeColor = Color.White;
                     dlg.Font = new Font("Segoe UI", 9.5f);
 
                     Label lbl = new Label
                     {
-                        Text = "Digite a senha para desbloquear e instalar os Jogos:",
+                        Text = "Digite a senha para desbloquear e instalar a pasta de Jogos:",
                         Location = new Point(18, 18),
-                        Size = new Size(344, 24)
+                        Size = new Size(404, 24)
                     };
                     dlg.Controls.Add(lbl);
 
                     TextBox tb = new TextBox
                     {
                         Location = new Point(18, 48),
-                        Size = new Size(344, 27),
+                        Size = new Size(404, 27),
                         UseSystemPasswordChar = true,
                         BackColor = Color.FromArgb(32, 38, 54),
                         ForeColor = Color.White,
@@ -531,10 +531,10 @@ namespace TiltyInstaller
 
                     Button btnSkip = new Button
                     {
-                        Text = "Pular",
+                        Text = "Não tenho a senha, instalar mesmo assim",
                         DialogResult = DialogResult.Cancel,
-                        Location = new Point(176, 98),
-                        Size = new Size(88, 30),
+                        Location = new Point(18, 100),
+                        Size = new Size(270, 32),
                         FlatStyle = FlatStyle.Flat,
                         BackColor = Color.FromArgb(38, 44, 62),
                         ForeColor = Color.White
@@ -545,8 +545,8 @@ namespace TiltyInstaller
                     {
                         Text = "Desbloquear",
                         DialogResult = DialogResult.OK,
-                        Location = new Point(274, 98),
-                        Size = new Size(88, 30),
+                        Location = new Point(300, 100),
+                        Size = new Size(122, 32),
                         FlatStyle = FlatStyle.Flat,
                         BackColor = Color.FromArgb(10, 132, 255),
                         ForeColor = Color.White
