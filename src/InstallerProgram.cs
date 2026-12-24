@@ -357,10 +357,11 @@ namespace TiltyInstaller
                         }
                     }
 
-                    // Auto-extract Jogos.zip OR split Jogos.zip.001/.002 (next to Setup.exe or inside installDir) into <installDir>\Jogos
+                    // Auto-extract Jogos.7z.001 (password-protected), Jogos.zip.001, or Jogos.zip
                     string installedJogosZip = Path.Combine(installDir, "Jogos.zip");
                     string sideJogosZip = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip");
-                    string sideJogosSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip.001");
+                    string sideJogos7zSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.7z.001");
+                    string sideJogosZipSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip.001");
                     string jogosZipToExtract = File.Exists(installedJogosZip) ? installedJogosZip : (File.Exists(sideJogosZip) ? sideJogosZip : "");
                     if (!string.IsNullOrEmpty(jogosZipToExtract))
                     {
@@ -385,20 +386,42 @@ namespace TiltyInstaller
                             try { File.Delete(installedJogosZip); } catch { }
                         }
                     }
-                    else if (File.Exists(sideJogosSplit) && File.Exists(sevenZipExe))
+                    else if ((File.Exists(sideJogos7zSplit) || File.Exists(sideJogosZipSplit)) && File.Exists(sevenZipExe))
                     {
-                        SetStatus("Descompactando biblioteca de Jogos (partes .001/.002)...", 76);
+                        string splitTarget = File.Exists(sideJogos7zSplit) ? sideJogos7zSplit : sideJogosZipSplit;
                         string jogosDest = Path.Combine(installDir, "Jogos");
                         if (!Directory.Exists(jogosDest)) Directory.CreateDirectory(jogosDest);
-                        ProcessStartInfo jPsi = new ProcessStartInfo();
-                        jPsi.FileName = sevenZipExe;
-                        jPsi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", jogosDest, sideJogosSplit);
-                        jPsi.CreateNoWindow = true;
-                        jPsi.UseShellExecute = false;
-                        jPsi.WindowStyle = ProcessWindowStyle.Hidden;
-                        using (Process p = Process.Start(jPsi))
+
+                        while (true)
                         {
-                            if (p != null) p.WaitForExit();
+                            string pwd = PromptForGamesPassword();
+                            if (pwd == null)
+                            {
+                                SetStatus("Extração de Jogos cancelada pelo usuário.", 78);
+                                break;
+                            }
+
+                            SetStatus("Desbloqueando e extraindo biblioteca de Jogos...", 78);
+                            ProcessStartInfo jPsi = new ProcessStartInfo();
+                            jPsi.FileName = sevenZipExe;
+                            jPsi.Arguments = string.Format("x -y -p\"{0}\" -o\"{1}\" \"{2}\"", pwd.Replace("\"", "\\\""), jogosDest, splitTarget);
+                            jPsi.CreateNoWindow = true;
+                            jPsi.UseShellExecute = false;
+                            jPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                            int exitCode = -1;
+                            using (Process p = Process.Start(jPsi))
+                            {
+                                if (p != null)
+                                {
+                                    p.WaitForExit();
+                                    exitCode = p.ExitCode;
+                                }
+                            }
+                            if (exitCode == 0)
+                            {
+                                break;
+                            }
+                            MessageBox.Show(this, "Senha incorreta! Tente novamente para desbloquear a pasta de Jogos.", "Senha Inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                     }
 
@@ -468,6 +491,78 @@ namespace TiltyInstaller
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        private string PromptForGamesPassword()
+        {
+            string result = null;
+            Invoke((MethodInvoker)delegate
+            {
+                using (Form dlg = new Form())
+                {
+                    dlg.Text = "Desbloquear Biblioteca de Jogos";
+                    dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                    dlg.MaximizeBox = false;
+                    dlg.MinimizeBox = false;
+                    dlg.StartPosition = FormStartPosition.CenterParent;
+                    dlg.ClientSize = new Size(380, 155);
+                    dlg.BackColor = Color.FromArgb(22, 26, 38);
+                    dlg.ForeColor = Color.White;
+                    dlg.Font = new Font("Segoe UI", 9.5f);
+
+                    Label lbl = new Label
+                    {
+                        Text = "Digite a senha para desbloquear e instalar os Jogos:",
+                        Location = new Point(18, 18),
+                        Size = new Size(344, 24)
+                    };
+                    dlg.Controls.Add(lbl);
+
+                    TextBox tb = new TextBox
+                    {
+                        Location = new Point(18, 48),
+                        Size = new Size(344, 27),
+                        UseSystemPasswordChar = true,
+                        BackColor = Color.FromArgb(32, 38, 54),
+                        ForeColor = Color.White,
+                        BorderStyle = BorderStyle.FixedSingle
+                    };
+                    dlg.Controls.Add(tb);
+
+                    Button btnSkip = new Button
+                    {
+                        Text = "Pular",
+                        DialogResult = DialogResult.Cancel,
+                        Location = new Point(176, 98),
+                        Size = new Size(88, 30),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = Color.FromArgb(38, 44, 62),
+                        ForeColor = Color.White
+                    };
+                    dlg.Controls.Add(btnSkip);
+
+                    Button btnOk = new Button
+                    {
+                        Text = "Desbloquear",
+                        DialogResult = DialogResult.OK,
+                        Location = new Point(274, 98),
+                        Size = new Size(88, 30),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = Color.FromArgb(10, 132, 255),
+                        ForeColor = Color.White
+                    };
+                    btnOk.FlatAppearance.BorderSize = 0;
+                    dlg.Controls.Add(btnOk);
+                    dlg.AcceptButton = btnOk;
+                    dlg.CancelButton = btnSkip;
+
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        result = tb.Text;
+                    }
+                }
+            });
+            return result;
         }
 
         private void SetStatus(string text, int pct)

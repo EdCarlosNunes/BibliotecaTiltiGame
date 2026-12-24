@@ -63,7 +63,7 @@ Ele roda como um **aplicativo desktop nativo do Windows** usando **Microsoft Edg
 1. Baixe os arquivos na aba **[Releases](../../releases)**:
    - `Setup_BibliotecaTiltiGame.exe`
    - `emulators.7z` *(pacote com os emuladores prontos)*
-   - `Jogos.zip.001` e `Jogos.zip.002` *(opcional — se disponíveis na Release)*
+   - `Jogos.7z.001` e `Jogos.7z.002` *(opcional — se disponíveis na Release, protegidos por senha)*
 2. Coloque todos os arquivos baixados na mesma pasta e execute **`Setup_BibliotecaTiltiGame.exe`**.
 3. O instalador extrai o software, o `WebView2` (se necessário) e os emuladores automaticamente.
 4. Ao abrir o **BibliotecaTiltiGame**:
