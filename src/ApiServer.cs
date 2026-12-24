@@ -379,6 +379,11 @@ namespace LiquidVault
                     ScanPcEmulatorGamesEndpoint(stream);
                     return;
                 }
+                if (path == "/api/downloaded/scan-folder" && method == "POST")
+                {
+                    ScanSpecificFolderEmulatorGamesEndpoint(stream);
+                    return;
+                }
                 if (path == "/api/downloaded/add-manual" && method == "POST")
                 {
                     AddManualEmulatorGameEndpoint(req, stream);
@@ -1780,6 +1785,13 @@ namespace LiquidVault
             string found = FindPlayableFileInPath(game.DownloadedPath);
             if (!string.IsNullOrEmpty(found)) return found;
 
+            // 1b. Check TorrentPath (for manually added / scanned / direct ROM items)
+            if (!string.IsNullOrEmpty(game.TorrentPath) && !string.Equals(game.TorrentPath, game.DownloadedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                found = FindPlayableFileInPath(game.TorrentPath);
+                if (!string.IsNullOrEmpty(found)) return found;
+            }
+
             // 2. Check active/completed downloads queue directly (in case library wasn't rescanned yet)
             try
             {
@@ -2482,6 +2494,36 @@ namespace LiquidVault
         private void ScanPcEmulatorGamesEndpoint(NetworkStream stream)
         {
             List<string> found = LibraryScanner.ScanEntirePcForEmulatorGames(_settings.DownloadsFolder);
+            if (_settings.ScannedEmulatorGamePaths == null) _settings.ScannedEmulatorGamePaths = new List<string>();
+            HashSet<string> existing = new HashSet<string>(_settings.ScannedEmulatorGamePaths, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < found.Count; i++)
+            {
+                if (!existing.Contains(found[i]))
+                {
+                    _settings.ScannedEmulatorGamePaths.Add(found[i]);
+                    existing.Add(found[i]);
+                }
+            }
+            SettingsStore.Save(_settings);
+            lock (_scanLock)
+            {
+                _downloadedGames = LibraryScanner.ScanDownloadedAndManualGames(_settings);
+            }
+            Interlocked.Increment(ref _libraryVersion);
+            StartAutoCoverFetchInBackground();
+            ServeState(stream);
+        }
+
+        private void ScanSpecificFolderEmulatorGamesEndpoint(NetworkStream stream)
+        {
+            string selected = FolderPickerHelper.PickFolder(_uiHost, "Escolher pasta com jogos de emulador (Xbox 360, Switch, PS2, etc.)", "");
+            if (string.IsNullOrEmpty(selected) || !Directory.Exists(selected))
+            {
+                ServeState(stream);
+                return;
+            }
+
+            List<string> found = LibraryScanner.ScanFolderForEmulatorGames(selected);
             if (_settings.ScannedEmulatorGamePaths == null) _settings.ScannedEmulatorGamePaths = new List<string>();
             HashSet<string> existing = new HashSet<string>(_settings.ScannedEmulatorGamePaths, StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < found.Count; i++)

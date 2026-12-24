@@ -622,6 +622,49 @@ namespace LiquidVault
             return list;
         }
 
+        public static List<string> ScanFolderForEmulatorGames(string folder)
+        {
+            List<string> found = new List<string>();
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return found;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            CollectPlayableInUserFolder(folder, 6, found, seen);
+            return found;
+        }
+
+        private static void CollectPlayableInUserFolder(string dir, int depth, List<string> results, HashSet<string> seen)
+        {
+            if (depth < 0 || string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || results.Count >= 400) return;
+            try
+            {
+                string[] files = Directory.GetFiles(dir);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string f = files[i];
+                    string name = Path.GetFileName(f);
+                    string ext = Path.GetExtension(f);
+                    bool isSpecial = string.Equals(name, "EBOOT.BIN", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(name, "default.xex", StringComparison.OrdinalIgnoreCase);
+                    bool isRomExt = !string.IsNullOrEmpty(ext) && (PlayableRomOnlyExts.Contains(ext) || string.Equals(ext, ".iso", StringComparison.OrdinalIgnoreCase));
+                    if (!isSpecial && !isRomExt) continue;
+                    if (string.Equals(ext, ".md", StringComparison.OrdinalIgnoreCase) && !IsInGameOrConsoleFolder(f)) continue;
+                    if (seen.Add(f))
+                    {
+                        results.Add(f);
+                        if (results.Count >= 400) return;
+                    }
+                }
+                if (depth == 0) return;
+                string[] dirs = Directory.GetDirectories(dir);
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string dn = Path.GetFileName(dirs[i]).ToLowerInvariant();
+                    if (dn == "emulators" || dn == "bios" || dn == "firmware" || dn == "saves" || dn == "states" || dn == "cache") continue;
+                    CollectPlayableInUserFolder(dirs[i], depth - 1, results, seen);
+                }
+            }
+            catch { }
+        }
+
         public static List<string> ScanEntirePcForEmulatorGames(string downloadsFolder)
         {
             List<string> found = new List<string>();

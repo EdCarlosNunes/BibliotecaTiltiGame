@@ -1828,6 +1828,18 @@
     });
   }
 
+  if (el("btn-dl-scan-folder")) {
+    el("btn-dl-scan-folder").addEventListener("click", async () => {
+      try {
+        const data = await api("/api/downloaded/scan-folder", "POST", {});
+        applyStateData(data);
+        toast("Pasta escaneada! " + getDownloadedGamesList().length + " jogo(s) em Jogos Baixados.");
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  }
+
   if (el("btn-dl-add-manual")) {
     el("btn-dl-add-manual").addEventListener("click", async () => {
       try {
