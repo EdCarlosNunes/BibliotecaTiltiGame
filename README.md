@@ -5,45 +5,51 @@
 </p>
 
 <p align="center">
-  <strong>Biblioteca de jogos, gerenciador de downloads, sistema completo de troféus/conquistas e launcher integrado de emuladores e jogos de PC para Windows — 100% código aberto.</strong>
+  <strong>Biblioteca de jogos, gerenciador de downloads, sistema completo de troféus/conquistas, conversores integrados e launcher de emuladores e jogos de PC para Windows — 100% código aberto.</strong>
 </p>
 
 ---
 
 ## ✨ O que é o BibliotecaTiltiGame?
 
-O **BibliotecaTiltiGame** é um software open-source para Windows que transforma uma pasta simples com seus arquivos (`.torrent`, `.zip`, `.rar`, `.7z`, `.iso`, `.nsp`, `.xci`, `.nsz`, `.cso`, `.xex`, ROMs retrô) em uma **biblioteca visual estilo OpenEmu**, com capas automáticas, descrições, capturas de tela, downloads integrados, **sistema de troféus com notificação estilo Xbox** e abertura direta nos emuladores.
-
-Ele roda como um **aplicativo desktop nativo do Windows** usando **Microsoft Edge WebView2** (sem depender de navegador aberto como Chrome, Edge ou Opera).
+O **BibliotecaTiltiGame** é um software desktop nativo para Windows (usando **Microsoft Edge WebView2**, sem depender de navegador aberto) que transforma suas pastas de jogos e arquivos (`.torrent`, `.zip`, `.rar`, `.7z`, `.iso`, `.nsp`, `.xci`, `.nsz`, `.cso`, `.xex`, ROMs retrô) em uma **biblioteca visual completa estilo OpenEmu**, com caixinhas/cartuchos físicos, ícones 8-bit, downloads integrados, conversores automáticos e sistema próprio de troféus.
 
 ---
 
-## 🖼️ Capturas de Tela
+## 🖼️ Telas do Software (Versão Atual)
 
-### Biblioteca & Jogos Baixados (caixinhas/cartuchos físicos + barra lateral 8-bit)
-![Biblioteca de Jogos](docs/preview-library.jpg)
+### 1. Página do Jogo (Detalhes, Papel de Parede, Logo e Download)
+Ao clicar em qualquer jogo da biblioteca, o aplicativo exibe a capa em caixinha/cartucho do console correspondente, papel de parede de fundo, logo oficial, sinopse, tamanho necessário, alerta de espaço livre em disco e os botões para baixar, favoritar, abrir pasta ou personalizar capa/fundo.
+![Página do Jogo](docs/screen-detail.jpg)
 
-### Sistema de Conquistas & Troféus (Visão Geral + Perfil Local)
-![Sistema de Conquistas - Visão Geral](docs/preview-trophies-overview.jpg)
+### 2. Jogos Baixados (Biblioteca Pronta + Scanner + Conversor NSZ → NSP)
+Reúne todos os jogos já baixados pelo app, encontrados no computador pelo **Escanear PC (Achar Jogos)** ou adicionados manualmente. Possui filtros por console e formato (`TORRENT`, `ZIP`, `ROM / ISO`), além do botão **Converter NSZ → NSP** para preparar jogos de Nintendo Switch.
+![Jogos Baixados](docs/screen-downloaded.jpg)
 
-### Biblioteca de Conquistas por Plataforma (Switch, Xbox 360, PC, PS2, PSP, GBA)
-![Biblioteca de Conquistas](docs/preview-trophies-library.jpg)
+### 3. Sistema de Conquistas & Troféus (Visão Geral e Perfil Local)
+Painel completo inspirado no TrophyNX com nome do usuário e pontuação em destaque na barra lateral, resumo de pontos, conquistas desbloqueadas por raridade (**Bronze, Prata, Ouro, Platina**), horas jogadas, **Últimas Conquistas**, **Quase Lá** e botão **Escanear Jogos & Saves do PC**.
+![Sistema de Conquistas - Visão Geral](docs/screen-trophies.jpg)
 
-### Central de Componentes & Downloads
-![Central de Componentes e Downloads](docs/preview-downloads.png)
+### 4. Notificação Azul Estilo Xbox na Tela
+Sempre que uma conquista é desbloqueada (seja abrindo o jogo pelo app ou diretamente pelo PC/emulador enquanto o app está na bandeja do Windows), um banner azul em formato pílula desliza no topo da tela com som de troféu, sem roubar o foco do jogo.
+![Notificação Azul Estilo Xbox](docs/screen-toast.jpg)
+
+### 5. Downloads & Central de Componentes Automáticos
+Instala em 1 clique tudo que o sistema precisa de forma portátil dentro da pasta do programa: **Motor Interno (`aria2`)**, **Extrator Universal (`7-Zip`)**, **RetroArch**, **RPCS3** (PS3), **Xenia Canary** (Xbox 360), **PCSX2** (PS2), **DuckStation** (PS1) e **PPSSPP** (PSP), além da área de **BIOS, Firmware e Product Keys**.
+![Central de Componentes e Downloads](docs/screen-downloads.jpg)
 
 ---
 
-## 🏆 Sistema de Troféus & Conquistas
+## ⚙️ Conversores e Ferramentas Integradas
 
-O **BibliotecaTiltiGame** possui um sistema de conquistas integrado que funciona **para qualquer jogo no PC** (jogos oficiais da Steam/Epic/EA, jogos DRM-free/sem loja e jogos de emuladores antigos ou atuais):
+O **BibliotecaTiltiGame** inclui ferramentas embutidas que funcionam silenciosamente para você apenas clicar e jogar:
 
-- **Contas Locais e Offline:** crie uma ou mais contas locais (nome + senha simples) salvas diretamente na pasta `TrophiesData/` dentro do diretório do programa, sem depender de nuvem. Você pode **trocar de conta** e **exportar/importar backup `.json`** dos seus troféus e horas jogadas para levar para outro PC.
-- **Notificação Azul Estilo Xbox na Tela:** sempre que um troféu é desbloqueado, um banner em pílula azul desliza no topo da tela com som de conquista, sem roubar o foco nem minimizar o jogo.
-- **Monitoramento na Bandeja do Windows:** ao fechar a janela principal (`X`), o aplicativo continua minimizado na bandeja do Windows (perto do relógio) detectando jogos de PC e emuladores abertos mesmo fora do launcher.
-- **20 Conquistas Universais por Jogo (Offline):** todo jogo já vem com 20 marcos automáticos baseados em aberturas (`1x`, `3x`, `5x`, `10x`, `15x`, `30x`), tempo de campanha (`5 min` até `100h`), porcentagem de conclusão (`50%`, `80%`) e **Platina (+250 pts)** liberada ao completar todas as conquistas do jogo.
-- **Varredura de Progresso Existente no PC:** o botão **"Escanear Jogos & Saves do PC"** importa automaticamente horas jogadas da Steam (`localconfig.vdf`), conquistas locais (`achievements.json` / `achievements.ini` de Goldberg, GSE, CODEX, RUNE, SmartSteamEmu) e conjuntos de troféus do **RPCS3** (`TROPCONF.SFM`).
-- **Integração Opcional com RetroAchievements e Steam Web API:** sincronize todos os seus jogos de uma só vez pelo botão **"Salvar e Sincronizar Todos os Jogos"** em **Conquistas → Contas & Backup**.
+- **Conversor NSZ → NSP (Nintendo Switch):** utiliza o `nsz.exe` portátil embutido (`bin\nsz_portable.zip`) para converter arquivos comprimidos `.nsz` e `.xcz` em `.nsp` / `.xci` compatíveis com os emuladores, além de sincronizar `prod.keys` e instalar Updates/DLCs automaticamente.
+- **Conversor Automático de ISO Xbox 360 (LT2/LT3 → `default.xex`):** ao clicar para jogar uma ISO de Xbox 360 (XGD2/XGD3), o app detecta a partição XDVDFS, extrai o jogo automaticamente para uma pasta `_xex` e inicia o `default.xex` direto no **Xenia Canary**, evitando erros de cabeçalho XISO.
+- **Extrator Universal (`7-Zip` + `.zip` nativo):** descompacta automaticamente jogos baixados em `.zip`, `.rar` e `.7z` logo após o download.
+- **Motor Interno de Torrent (`aria2c`):** baixa arquivos `.torrent` direto dentro do aplicativo com velocidade em tempo real, pausa/retomada e lista de Seeders/Peers.
+- **Scanner de Progresso & Saves no PC:** importa horas jogadas da Steam (`localconfig.vdf`), conquistas locais (`achievements.json` / `achievements.ini` de Goldberg, GSE, CODEX, RUNE, SmartSteamEmu) e listas de troféus do **RPCS3** (`TROPCONF.SFM`).
+- **Monitoramento na Bandeja do Windows:** ao fechar a janela principal (`X`), o app continua minimizado na bandeja do sistema detectando jogos e emuladores abertos fora do launcher.
 
 ---
 
@@ -53,12 +59,12 @@ O **BibliotecaTiltiGame** possui um sistema de conquistas integrado que funciona
 1. Acesse **[steamgriddb.com](https://www.steamgriddb.com/)** (ou clique em **Abrir SteamGridDB ↗** dentro da aba **Downloads**).
 2. Faça login com sua conta Steam.
 3. Vá em **Preferences → API** e clique em **Generate API Key**.
-4. Copie a chave gerada e cole no campo **API Key do SteamGridDB** na aba **Downloads** do app.
+4. Copie a chave e cole no campo **API Key do SteamGridDB** na aba **Downloads**.
 
 ### 2. API Key do RetroAchievements *(Conquistas Oficiais de Jogos Retrô)*
-Funciona para consoles clássicos até a era PS2/PSP/GameCube (NES, SNES, N64, GB/GBC/GBA, NDS, Mega Drive, PS1, PS2, PSP, GameCube, Dreamcast).
+Compatível com consoles clássicos até a era PS2/PSP/GameCube (NES, SNES, N64, GB/GBC/GBA, NDS, Mega Drive, PS1, PS2, PSP, GameCube, Dreamcast).
 1. Crie uma conta gratuita em **[retroachievements.org/createaccount.php](https://retroachievements.org/createaccount.php)** (ou clique em **Criar Conta RA ↗** em **Conquistas → Contas & Backup**).
-2. Depois de logado, acesse **[retroachievements.org/controlpanel.php](https://retroachievements.org/controlpanel.php)** (ou clique em **Pegar API Key ↗**).
+2. Acesse **[retroachievements.org/controlpanel.php](https://retroachievements.org/controlpanel.php)** (ou clique em **Pegar API Key ↗**).
 3. Copie sua **Web API Key** e preencha **Usuário RetroAchievements** + **Web API Key**.
 
 ### 3. Steam Web API Key + SteamID64 *(Conquistas Oficiais de Jogos Atuais de PC)*
@@ -71,29 +77,6 @@ Funciona para consoles clássicos até a era PS2/PSP/GameCube (NES, SNES, N64, G
    - Acesse **[store.steampowered.com/account/](https://store.steampowered.com/account/)** (ou clique em **Ver SteamID64 ↗**).
    - Copie o número de 17 dígitos (`76561198...`) exibido logo abaixo do seu nome de usuário.
 3. Clique em **Salvar e Sincronizar Todos os Jogos** para baixar as listas e ícones oficiais de todos os jogos compatíveis.
-
----
-
-## 🚀 Principais Recursos
-
-- **Organização automática por pastas:** cada subpasta (ex.: `Nintendo Switch`, `PlayStation 2`, `PlayStation 3`, `PSP`, `Xbox 360`, `GBA`, `Super Nintendo`) vira uma categoria com ícone 8-bit na barra lateral e caixinha/cartucho 3D correspondente.
-- **Múltiplos formatos:** lê `.torrent`, `.zip`, `.rar`, `.7z`, `.iso`, `.nsp`, `.xci`, `.nsz`, `.xcz`, `.cso`, `.pbp`, `.xex`, `.3ds`, `.nds`, `.z64`, `.sfc`, `.gba`, `.nes`, entre outros.
-- **Downloads integrados:**
-  - **Motor Interno (`aria2c`)** com velocidade em tempo real, upload, pausa/retomada, ETA e lista detalhada de **Seeders / Peers** (estilo qBittorrent), ou integração com **qBittorrent**.
-  - Extração automática de `.zip` (nativo) e `.rar`/`.7z` (via `7-Zip`).
-- **Conversor NSZ → NSP silencioso (Switch):** inclui `nsz.exe` portátil em `bin\nsz_portable.zip` para converter arquivos `.nsz`/`.xcz` de Switch para `.nsp`/`.xci` em segundo plano, além de sincronização de `prod.keys`, Firmware e instalação automática de Updates/DLCs na NAND (Eglantine/Yuzu/Eden).
-- **Conversor automático Xbox 360 (LT2/LT3 → `default.xex`):** detecta e extrai automaticamente ISOs de Xbox 360 (XGD2/XGD3) para pasta `default.xex` ao abrir no Xenia Canary.
-- **Emuladores integrados:** suporte e auto-detecção para **RetroArch**, **RPCS3** (PS3), **Xenia Canary** (Xbox 360), **PCSX2** (PS2), **DuckStation** (PS1), **PPSSPP** (PSP), **Eglantine / Ryujinx / Eden / Yuzu** (Switch), **Dolphin** (Wii/GameCube) e **Azahar / Lime3DS / Citra** (3DS).
-- **Extras:** modo Claro e Escuro, barra superior responsiva, modo Grade/Lista, favoritos, monitor de espaço livre em disco e Backup/Restauração (`.zip`).
-
----
-
-## 🛠️ Tecnologias Utilizadas
-
-- **Backend / Desktop Host:** C# (.NET Framework 4.x `csc.exe`) + WinForms + **Microsoft Edge WebView2**
-- **Servidor Local:** `TcpListener` HTTP em `127.0.0.1` (sem necessidade de privilégios de administrador)
-- **Frontend:** HTML5, CSS3, JavaScript puro (Vanilla JS)
-- **Ferramentas integradas:** `aria2`, `7-Zip`, `nsz`, `EmulatorJS`, `SteamGridDB API`, `RetroAchievements API`, `Steam Web API`
 
 ---
 
