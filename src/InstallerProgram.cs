@@ -357,24 +357,51 @@ namespace TiltyInstaller
                         }
                     }
 
-                    // Auto-extract covers.7z.001 or covers.7z into <installDir>\TiltyData
+                    string cachedUnlockPwd = null;
+                    bool skippedProtectedPacks = false;
+
+                    // Auto-extract covers.7z.001 or covers.7z (password-protected) into <installDir>\TiltyData
                     string sideCoversSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "covers.7z.001");
                     string sideCoversSingle = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "covers.7z");
                     string coversToExtract = File.Exists(sideCoversSplit) ? sideCoversSplit : (File.Exists(sideCoversSingle) ? sideCoversSingle : "");
                     if (!string.IsNullOrEmpty(coversToExtract) && File.Exists(sevenZipExe))
                     {
-                        SetStatus("Instalando pacote de capas pré-salvas...", 73);
                         string tiltyDataDest = Path.Combine(installDir, "TiltyData");
                         if (!Directory.Exists(tiltyDataDest)) Directory.CreateDirectory(tiltyDataDest);
-                        ProcessStartInfo cPsi = new ProcessStartInfo();
-                        cPsi.FileName = sevenZipExe;
-                        cPsi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", tiltyDataDest, coversToExtract);
-                        cPsi.CreateNoWindow = true;
-                        cPsi.UseShellExecute = false;
-                        cPsi.WindowStyle = ProcessWindowStyle.Hidden;
-                        using (Process p = Process.Start(cPsi))
+
+                        while (true)
                         {
-                            if (p != null) p.WaitForExit();
+                            string pwd = cachedUnlockPwd != null ? cachedUnlockPwd : PromptForGamesPassword();
+                            if (pwd == null)
+                            {
+                                skippedProtectedPacks = true;
+                                SetStatus("Instalando sem o pacote de capas/jogos (sem senha)...", 73);
+                                break;
+                            }
+
+                            SetStatus("Desbloqueando e instalando pacote de capas pré-salvas...", 73);
+                            ProcessStartInfo cPsi = new ProcessStartInfo();
+                            cPsi.FileName = sevenZipExe;
+                            cPsi.Arguments = string.Format("x -y -p\"{0}\" -o\"{1}\" \"{2}\"", pwd.Replace("\"", "\\\""), tiltyDataDest, coversToExtract);
+                            cPsi.CreateNoWindow = true;
+                            cPsi.UseShellExecute = false;
+                            cPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                            int exitCode = -1;
+                            using (Process p = Process.Start(cPsi))
+                            {
+                                if (p != null)
+                                {
+                                    p.WaitForExit();
+                                    exitCode = p.ExitCode;
+                                }
+                            }
+                            if (exitCode == 0)
+                            {
+                                cachedUnlockPwd = pwd;
+                                break;
+                            }
+                            cachedUnlockPwd = null;
+                            MessageBox.Show(this, "Senha incorreta! Tente novamente para desbloquear as capas e jogos.", "Senha Inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                     }
 
@@ -408,7 +435,7 @@ namespace TiltyInstaller
                         }
                         FlattenNestedJogosFolder(installDir);
                     }
-                    else if ((File.Exists(sideJogos7zSplit) || File.Exists(sideJogosZipSplit)) && File.Exists(sevenZipExe))
+                    else if (!skippedProtectedPacks && (File.Exists(sideJogos7zSplit) || File.Exists(sideJogosZipSplit)) && File.Exists(sevenZipExe))
                     {
                         string splitTarget = File.Exists(sideJogos7zSplit) ? sideJogos7zSplit : sideJogosZipSplit;
                         string jogosDest = Path.Combine(installDir, "Jogos");
@@ -416,7 +443,7 @@ namespace TiltyInstaller
 
                         while (true)
                         {
-                            string pwd = PromptForGamesPassword();
+                            string pwd = cachedUnlockPwd != null ? cachedUnlockPwd : PromptForGamesPassword();
                             if (pwd == null)
                             {
                                 SetStatus("Instalando sem a pasta de jogos (sem senha)...", 78);
@@ -441,9 +468,11 @@ namespace TiltyInstaller
                             }
                             if (exitCode == 0)
                             {
+                                cachedUnlockPwd = pwd;
                                 FlattenNestedJogosFolder(installDir);
                                 break;
                             }
+                            cachedUnlockPwd = null;
                             MessageBox.Show(this, "Senha incorreta! Tente novamente para desbloquear a pasta de Jogos.", "Senha Inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                     }
