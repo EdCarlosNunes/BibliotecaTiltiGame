@@ -4678,3 +4678,135 @@ html[data-theme="light"] .tnx-input {
   border-color: #cbd5e1;
   color: #0f172a;
 }
+
+
+/* ==================== WII, GAMECUBE & MEGA DRIVE / GENESIS SHELLS ==================== */
+.cshell-wii {
+  background: linear-gradient(180deg, #ffffff 0%, #eef1f6 100%);
+  border: 2px solid #d5dbe6;
+  border-radius: 9px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.cshell-wii-header {
+  height: 24px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4f9 100%);
+  border-bottom: 2px solid #dbe1ec;
+  border-radius: 5px 5px 14px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 10px;
+  margin-bottom: 4px;
+}
+
+.cshell-wii-brand {
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: #7c8594;
+}
+
+.cshell-wii .cshell-art-slot {
+  border-radius: 5px;
+  border: 1px solid #d5dce6;
+}
+
+.cshell-gamecube {
+  background: linear-gradient(180deg, #1b1d23 0%, #121419 100%);
+  border: 2px solid #353946;
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.cshell-gc-header {
+  height: 26px;
+  background: linear-gradient(180deg, #0d0f14 0%, #1b1f2a 100%);
+  border-bottom: 2px solid #6c5ce7;
+  border-radius: 4px 4px 12px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.cshell-gc-cube {
+  width: 12px;
+  height: 12px;
+  background: linear-gradient(135deg, #a29bfe 0%, #6c5ce7 100%);
+  border: 1.5px solid #dfe6e9;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.cshell-gc-brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 0.9;
+  color: #f1f5f9;
+}
+
+.cshell-gc-brand small {
+  font-size: 6px;
+  letter-spacing: 1.2px;
+  color: #a29bfe;
+}
+
+.cshell-gc-brand b {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+.cshell-genesis {
+  background-color: #0b0d11;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 12px 12px;
+  border: 2px solid #2e3442;
+  border-radius: 8px;
+  padding: 6px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.cshell-genesis-header {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.cshell-genesis-badge {
+  background: linear-gradient(180deg, #cfd8e8 0%, #7d8da8 50%, #41506b 100%);
+  border: 1.5px solid #9bb0d1;
+  border-radius: 4px;
+  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #0c1322;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.cshell-genesis-badge small {
+  font-size: 7px;
+  font-weight: 900;
+  color: #1d4ed8;
+}
+
+.cshell-genesis-badge b {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+}

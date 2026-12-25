@@ -19,7 +19,8 @@
     if (/\bgbc\b|\bgb\b|game\s*boy|gameboy/.test(raw) || ["gb", "gbc"].includes(fmt)) return "gb";
     if (/3ds|nds|nintendo\s*ds/.test(raw) || ["nds", "3ds", "cia"].includes(fmt)) return "nds";
     if (/mega\s*drive|genesis|sega/.test(raw) || ["gen", "md", "smd"].includes(fmt)) return "genesis";
-    if (/game\s*cube|wii|dolphin/.test(raw) || ["gcm", "rvz", "wbfs", "wad"].includes(fmt)) return "wii";
+    if (/game\s*cube|\bgc\b/.test(raw) || fmt === "gcm") return "gamecube";
+    if (/wii|dolphin/.test(raw) || ["rvz", "wbfs", "wad"].includes(fmt)) return "wii";
     if (/atari/.test(raw)) return "atari";
     if (/\bpc\b|windows|computador|steam|epic|\bea\b|gog|ubisoft|riot|manual/.test(raw) || ["exe", "msi"].includes(fmt)) return "pc";
 
@@ -383,6 +384,27 @@
         "................"
       ]
     },
+    gamecube: {
+      palette: { K: "#191828", P: "#6c5ce7", L: "#a29bfe", D: "#4834d4", W: "#dfe6e9" },
+      rows: [
+        "................",
+        "..KKKKKKKKKKKK..",
+        ".KPPPPPPPPPPPPK.",
+        ".KPLLLLLLLLLLPK.",
+        ".KPLDDDDDDDDLPK.",
+        ".KPLDWWWWWWDDPK.",
+        ".KPLDWWWWWWDDPK.",
+        ".KPLDDDDDDDDLPK.",
+        ".KPPPPPPPPPPPPK.",
+        ".KDDDDDDDDDDDDK.",
+        ".KDDDDWWWWDDDDK.",
+        "..KKKKKKKKKKKK..",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    },
     wii: {
       palette: { K: "#2b303a", W: "#f2f5fa", M: "#c8d0de", C: "#00b4ff" },
       rows: [
@@ -648,6 +670,34 @@
             <div class="cshell-pc-header">
               <span class="cshell-pc-brand">${WIN_ORB_SVG} <span>Games<small>for Windows</small></span></span>
               <span class="cshell-pc-dvd">PC</span>
+            </div>
+            <div class="cshell-art-slot">${art}</div>
+          </div>`;
+
+      case "wii":
+        return `
+          <div class="cshell cshell-wii">
+            <div class="cshell-wii-header">
+              <span class="cshell-wii-brand">Wii</span>
+            </div>
+            <div class="cshell-art-slot">${art}</div>
+          </div>`;
+
+      case "gamecube":
+        return `
+          <div class="cshell cshell-gamecube">
+            <div class="cshell-gc-header">
+              <span class="cshell-gc-cube"></span>
+              <span class="cshell-gc-brand"><small>NINTENDO</small><b>GAMECUBE</b></span>
+            </div>
+            <div class="cshell-art-slot">${art}</div>
+          </div>`;
+
+      case "genesis":
+        return `
+          <div class="cshell cshell-genesis">
+            <div class="cshell-genesis-header">
+              <span class="cshell-genesis-badge"><small>SEGA</small><b>GENESIS</b></span>
             </div>
             <div class="cshell-art-slot">${art}</div>
           </div>`;

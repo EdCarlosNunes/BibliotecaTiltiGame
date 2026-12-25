@@ -357,6 +357,27 @@ namespace TiltyInstaller
                         }
                     }
 
+                    // Auto-extract covers.7z.001 or covers.7z into <installDir>\TiltyData
+                    string sideCoversSplit = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "covers.7z.001");
+                    string sideCoversSingle = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "covers.7z");
+                    string coversToExtract = File.Exists(sideCoversSplit) ? sideCoversSplit : (File.Exists(sideCoversSingle) ? sideCoversSingle : "");
+                    if (!string.IsNullOrEmpty(coversToExtract) && File.Exists(sevenZipExe))
+                    {
+                        SetStatus("Instalando pacote de capas pré-salvas...", 73);
+                        string tiltyDataDest = Path.Combine(installDir, "TiltyData");
+                        if (!Directory.Exists(tiltyDataDest)) Directory.CreateDirectory(tiltyDataDest);
+                        ProcessStartInfo cPsi = new ProcessStartInfo();
+                        cPsi.FileName = sevenZipExe;
+                        cPsi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", tiltyDataDest, coversToExtract);
+                        cPsi.CreateNoWindow = true;
+                        cPsi.UseShellExecute = false;
+                        cPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                        using (Process p = Process.Start(cPsi))
+                        {
+                            if (p != null) p.WaitForExit();
+                        }
+                    }
+
                     // Auto-extract Jogos.7z.001 (password-protected), Jogos.zip.001, or Jogos.zip
                     string installedJogosZip = Path.Combine(installDir, "Jogos.zip");
                     string sideJogosZip = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Jogos.zip");
