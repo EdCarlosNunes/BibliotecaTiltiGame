@@ -440,13 +440,19 @@ namespace LiquidVault
                     {
                         { "components", _components.GetComponents(_settings) },
                         { "engine", _engine.GetEngineInfo(_settings) },
-                        { "emulators", EmulatorManager.GetAllStatuses(_settings) }
+                        { "emulators", EmulatorManager.GetAllStatuses(_settings) },
+                        { "retroArchCores", ComponentInstaller.GetRetroArchCoreCatalog() }
                     });
                     return;
                 }
                 if (path == "/api/components/install" && method == "POST")
                 {
                     InstallComponentEndpoint(req, stream);
+                    return;
+                }
+                if (path == "/api/retroarch/install-core" && method == "POST")
+                {
+                    InstallRetroArchCoreEndpoint(req, stream);
                     return;
                 }
                 if (path == "/api/emulator/import-support" && method == "POST")
@@ -775,6 +781,7 @@ namespace LiquidVault
             try { payload["engine"] = _engine.GetEngineInfo(_settings); } catch { payload["engine"] = new EngineInfo(); }
             try { payload["emulators"] = EmulatorManager.GetAllStatuses(_settings); } catch { payload["emulators"] = new List<EmulatorStatus>(); }
             try { payload["components"] = _components.GetComponents(_settings); } catch { payload["components"] = new List<ComponentInfo>(); }
+            try { payload["retroArchCores"] = ComponentInstaller.GetRetroArchCoreCatalog(); } catch { payload["retroArchCores"] = new List<Dictionary<string, object>>(); }
             try { payload["supportInfo"] = BuildSupportInfo(); } catch { payload["supportInfo"] = new List<Dictionary<string, object>>(); }
             payload["diskFreeBytes"] = freeBytes;
             payload["diskFreeFormatted"] = freeFmt;
@@ -2137,6 +2144,14 @@ namespace LiquidVault
                 }
                 launchTarget = xexOut;
             }
+            if (consoleKey == "ps2")
+            {
+                string docBios = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios");
+                string ps2Bios = Directory.Exists(docBios) && Directory.GetFiles(docBios, "*.bin").Length > 0
+                    ? docBios
+                    : EmulatorManager.GetSupportFolder("ps2", _settings);
+                EmulatorManager.ConfigurePs2BiosIni(ps2Bios, _settings);
+            }
             string selectedCore = EmulatorManager.GetSelectedRetroArchCore(consoleKey, _settings);
 
             // Auto-download the recommended RetroArch core on demand if missing
@@ -2244,13 +2259,93 @@ namespace LiquidVault
             return list;
         }
 
+        private void InstallRetroArchCoreEndpoint(SimpleHttpRequest req, NetworkStream stream)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string coreDll = GetBodyStr(body, "coreDll", "").Trim();
+            string raExe = ComponentInstaller.DetectComponentPath("retroarch");
+            if (string.IsNullOrEmpty(raExe) || !File.Exists(raExe))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Instale o RetroArch primeiro na Central de Componentes." } });
+                return;
+            }
+            bool ok = ComponentInstaller.EnsureRetroArchCore(raExe, coreDll);
+            WriteJson(stream, ok ? 200 : 400, new Dictionary<string, object>
+            {
+                { "ok", ok },
+                { "retroArchCores", ComponentInstaller.GetRetroArchCoreCatalog() },
+                { "error", ok ? "" : ("Não foi possível baixar o núcleo " + coreDll) }
+            });
+        }
+
         private void ImportEmulatorSupportEndpoint(SimpleHttpRequest req, NetworkStream stream)
         {
             Dictionary<string, object> body = ReadJsonBody(req);
             string key = GetBodyStr(body, "key", "").Trim().ToLowerInvariant();
+            string mode = GetBodyStr(body, "mode", "file").Trim().ToLowerInvariant();
             if (string.IsNullOrEmpty(key))
             {
                 WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Console invalido." } });
+                return;
+            }
+
+            string targetDir = EmulatorManager.GetSupportFolder(key, _settings);
+            if (string.IsNullOrEmpty(targetDir))
+            {
+                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Pasta de destino nao encontrada." } });
+                return;
+            }
+            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+            if (mode == "folder")
+            {
+                string folder = FolderPickerHelper.PickFolder(_uiHost, "Selecionar pasta com arquivos de BIOS", "");
+                if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+                {
+                    WriteJson(stream, 200, new Dictionary<string, object> { { "cancelled", true } });
+                    return;
+                }
+                string[] allFiles = Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories);
+                int copied = 0;
+                for (int i = 0; i < allFiles.Length; i++)
+                {
+                    string f = allFiles[i];
+                    string dest = Path.Combine(targetDir, Path.GetFileName(f));
+                    File.Copy(f, dest, true);
+                    copied++;
+                    if (key == "ps2")
+                    {
+                        try
+                        {
+                            string docBios = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios");
+                            Directory.CreateDirectory(docBios);
+                            File.Copy(f, Path.Combine(docBios, Path.GetFileName(f)), true);
+                        }
+                        catch { }
+                        try
+                        {
+                            string raBios = EmulatorManager.GetSupportFolder("retroarch", _settings);
+                            if (!string.IsNullOrEmpty(raBios))
+                            {
+                                string raPs2 = Path.Combine(raBios, "pcsx2", "bios");
+                                Directory.CreateDirectory(raPs2);
+                                File.Copy(f, Path.Combine(raPs2, Path.GetFileName(f)), true);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                if (key == "ps2")
+                {
+                    EmulatorManager.ConfigurePs2BiosIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios"), _settings);
+                }
+                WriteJson(stream, 200, new Dictionary<string, object>
+                {
+                    { "cancelled", false },
+                    { "copiedCount", copied },
+                    { "savedTo", targetDir },
+                    { "supportInfo", BuildSupportInfo() }
+                });
                 return;
             }
 
@@ -2269,16 +2364,34 @@ namespace LiquidVault
                 return;
             }
 
-            string targetDir = EmulatorManager.GetSupportFolder(key, _settings);
-            if (string.IsNullOrEmpty(targetDir))
-            {
-                WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Pasta de destino nao encontrada." } });
-                return;
-            }
-            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
-
             string destFile = Path.Combine(targetDir, Path.GetFileName(selected));
             File.Copy(selected, destFile, true);
+
+            if (key == "ps2")
+            {
+                try
+                {
+                    string docBios = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios");
+                    Directory.CreateDirectory(docBios);
+                    File.Copy(selected, Path.Combine(docBios, Path.GetFileName(selected)), true);
+                }
+                catch { }
+                try
+                {
+                    string raBios = EmulatorManager.GetSupportFolder("retroarch", _settings);
+                    if (!string.IsNullOrEmpty(raBios))
+                    {
+                        string raPs2 = Path.Combine(raBios, "pcsx2", "bios");
+                        Directory.CreateDirectory(raPs2);
+                        File.Copy(selected, Path.Combine(raPs2, Path.GetFileName(selected)), true);
+                    }
+                }
+                catch { }
+            }
+            if (key == "ps2")
+            {
+                EmulatorManager.ConfigurePs2BiosIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios"), _settings);
+            }
 
             // Also copy Switch keys into Eglantine / yuzu / eden / .switch folders
             if ((key == "switch_keys" || key == "switch") && selected.EndsWith(".keys", StringComparison.OrdinalIgnoreCase))

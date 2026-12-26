@@ -508,6 +508,12 @@ namespace LiquidVault
                 string dir = GetStr(res, "dir", item.SaveDir);
                 if (!string.IsNullOrEmpty(dir)) item.SaveDir = dir;
 
+                if (string.Equals(item.Status, "complete", StringComparison.OrdinalIgnoreCase) && !item.PostProcessed)
+                {
+                    item.PostProcessed = true;
+                    PostProcessCompletedTorrentAsync(item);
+                }
+
                 // Fetch connected peers list (qBittorrent-style details)
                 try
                 {
@@ -546,6 +552,107 @@ namespace LiquidVault
                 catch { }
             }
             catch { }
+        }
+
+        private void PostProcessCompletedTorrentAsync(DownloadItem item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.SaveDir)) return;
+            string cat = (item.Category ?? "").Trim().ToLowerInvariant();
+            if (cat == "pc" || cat == "windows") return;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string rootDir = item.SaveDir;
+                    if (!Directory.Exists(rootDir)) return;
+
+                    // Target folder for this game (avoid cleaning the entire category root if torrent saved directly into it)
+                    string targetDir = rootDir;
+                    string[] archives = Directory.GetFiles(targetDir, "*.*", SearchOption.AllDirectories);
+                    string szExe = EmulatorManager.Find7ZipPath();
+
+                    for (int i = 0; i < archives.Length; i++)
+                    {
+                        string arch = archives[i];
+                        string ext = (Path.GetExtension(arch) ?? "").ToLowerInvariant();
+                        string archDir = Path.GetDirectoryName(arch) ?? targetDir;
+                        if (ext == ".zip")
+                        {
+                            try
+                            {
+                                using (ZipArchive za = ZipFile.OpenRead(arch))
+                                {
+                                    foreach (ZipArchiveEntry entry in za.Entries)
+                                    {
+                                        if (string.IsNullOrEmpty(entry.Name)) continue;
+                                        string outP = Path.GetFullPath(Path.Combine(archDir, entry.FullName));
+                                        if (!outP.StartsWith(Path.GetFullPath(archDir), StringComparison.OrdinalIgnoreCase)) continue;
+                                        string pDir = Path.GetDirectoryName(outP);
+                                        if (!string.IsNullOrEmpty(pDir) && !Directory.Exists(pDir)) Directory.CreateDirectory(pDir);
+                                        entry.ExtractToFile(outP, true);
+                                    }
+                                }
+                                try { File.Delete(arch); } catch { }
+                            }
+                            catch { }
+                        }
+                        else if ((ext == ".7z" || ext == ".rar") && !string.IsNullOrEmpty(szExe) && File.Exists(szExe))
+                        {
+                            try
+                            {
+                                ProcessStartInfo psi = new ProcessStartInfo();
+                                psi.FileName = szExe;
+                                psi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", archDir, arch);
+                                psi.CreateNoWindow = true;
+                                psi.UseShellExecute = false;
+                                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                                using (Process p = Process.Start(psi))
+                                {
+                                    if (p != null)
+                                    {
+                                        p.WaitForExit();
+                                        if (p.ExitCode == 0)
+                                        {
+                                            try { File.Delete(arch); } catch { }
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+
+                    // Remove unnecessary junk files (.txt, .nfo, .url, .html, .pad, imgs, metadata.json, etc.)
+                    string cleanTitleDir = Path.GetFileName(targetDir.TrimEnd('\\')) ?? "";
+                    if (!string.Equals(cleanTitleDir, item.Category, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string[] junkDirs = new string[] { ".pad", "imgs" };
+                        for (int d = 0; d < junkDirs.Length; d++)
+                        {
+                            string jd = Path.Combine(targetDir, junkDirs[d]);
+                            if (Directory.Exists(jd)) { try { Directory.Delete(jd, true); } catch { } }
+                        }
+
+                        string[] junkExts = new string[] { ".txt", ".nfo", ".url", ".html", ".htm", ".pdf", ".md", ".sfv", ".md5", ".torrent", ".aria2", ".json" };
+                        string[] allFiles = Directory.GetFiles(targetDir, "*.*", SearchOption.AllDirectories);
+                        for (int i = 0; i < allFiles.Length; i++)
+                        {
+                            string f = allFiles[i];
+                            string ext = (Path.GetExtension(f) ?? "").ToLowerInvariant();
+                            for (int j = 0; j < junkExts.Length; j++)
+                            {
+                                if (ext == junkExts[j])
+                                {
+                                    try { File.Delete(f); } catch { }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            });
         }
 
         public bool PauseDownload(string id)

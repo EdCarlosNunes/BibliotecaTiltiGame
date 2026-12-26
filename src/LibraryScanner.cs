@@ -250,6 +250,7 @@ namespace LiquidVault
                 item.IsFavorite = favIds != null && favIds.Contains(item.Id);
                 ResolveDownloadedStatus(item, downloadsBase);
                 ResolveCover(item, overrides);
+                ResolveCachedReleaseDate(item);
                 return item;
             }
             catch
@@ -369,6 +370,33 @@ namespace LiquidVault
                 clean = clean.Replace(invalid[i], '_');
             }
             return clean.Trim();
+        }
+
+        private static void ResolveCachedReleaseDate(GameItem item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Id)) return;
+            try
+            {
+                string metaPath = Path.Combine(SettingsStore.GetMetadataDirectory(), item.Id + ".json");
+                if (!File.Exists(metaPath)) return;
+                string raw = File.ReadAllText(metaPath, Encoding.UTF8);
+                int idx = raw.IndexOf("\"releaseDate\"", StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) return;
+                int colon = raw.IndexOf(':', idx);
+                if (colon < 0) return;
+                int q1 = raw.IndexOf('"', colon + 1);
+                if (q1 < 0) return;
+                int q2 = raw.IndexOf('"', q1 + 1);
+                if (q2 <= q1) return;
+                string rd = raw.Substring(q1 + 1, q2 - q1 - 1).Trim();
+                DateTime dt;
+                if (DateTime.TryParse(rd, System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), System.Globalization.DateTimeStyles.None, out dt) ||
+                    DateTime.TryParse(rd, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dt))
+                {
+                    item.ReleaseDateTicks = dt.Ticks;
+                }
+            }
+            catch { }
         }
 
         public static void ResolveCover(GameItem item, CoverOverrideMap overrides)

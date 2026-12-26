@@ -23,6 +23,7 @@
     viewMode: "grid",
     search: "",
     sort: "name",
+    sortDir: "asc",
     player: {
       open: false,
       gameId: null
@@ -260,11 +261,22 @@
       );
     }
     if (state.sort === "name") {
-      list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+      list.sort((a, b) => {
+        const cmp = (a.title || "").localeCompare(b.title || "");
+        return state.sortDir === "desc" ? -cmp : cmp;
+      });
     } else if (state.sort === "size") {
-      list.sort((a, b) => (b.totalSizeBytes || 0) - (a.totalSizeBytes || 0));
+      list.sort((a, b) => {
+        const cmp = (a.totalSizeBytes || 0) - (b.totalSizeBytes || 0);
+        return state.sortDir === "asc" ? cmp : -cmp;
+      });
     } else if (state.sort === "recent") {
-      list.sort((a, b) => (b.lastModifiedUtc || 0) - (a.lastModifiedUtc || 0));
+      list.sort((a, b) => {
+        const ra = a.releaseDateTicks || a.lastModifiedUtc || 0;
+        const rb = b.releaseDateTicks || b.lastModifiedUtc || 0;
+        const cmp = ra - rb;
+        return state.sortDir === "asc" ? cmp : -cmp;
+      });
     }
     return list;
   }
@@ -1332,6 +1344,7 @@
     state.engine = data.engine || {};
     state.emulators = data.emulators || [];
     state.components = data.components || [];
+    state.retroArchCores = data.retroArchCores || state.retroArchCores || [];
     state.supportInfo = data.supportInfo || [];
     state.diskFreeBytes = data.diskFreeBytes || 0;
     state.diskFreeFormatted = data.diskFreeFormatted || "";
@@ -1498,11 +1511,29 @@
     });
   }
 
+  function updateSortLabels() {
+    el("sort-control").querySelectorAll(".seg-btn").forEach((b) => {
+      const s = b.getAttribute("data-sort");
+      const active = s === state.sort;
+      if (s === "name") b.textContent = active && state.sortDir === "desc" ? "Z–A" : "A–Z";
+      else if (s === "size") b.textContent = active ? (state.sortDir === "asc" ? "Menor ↑" : "Maior ↓") : "Tamanho";
+      else if (s === "recent") b.textContent = active ? (state.sortDir === "asc" ? "Antigo ↑" : "Recente ↓") : "Recentes";
+    });
+  }
+
   el("sort-control").querySelectorAll(".seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const nextSort = btn.getAttribute("data-sort");
+      if (state.sort === nextSort) {
+        state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.sort = nextSort;
+        state.sortDir = nextSort === "name" ? "asc" : "desc";
+      }
       el("sort-control").querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      state.sort = btn.getAttribute("data-sort");
+      updateSortLabels();
+      state.gridKey = "";
       renderLibrary();
     });
   });
@@ -2412,6 +2443,55 @@
       compBadge.className = "dl-acc-badge" + (missingCount === 0 && comps.length > 0 ? " ok" : "");
     }
 
+    // RetroArch 1-click cores list
+    let coresBox = el("retroarch-cores-box");
+    if (!coresBox && grid.parentElement) {
+      coresBox = document.createElement("div");
+      coresBox.id = "retroarch-cores-box";
+      coresBox.style.marginTop = "16px";
+      grid.parentElement.appendChild(coresBox);
+    }
+    const cores = state.retroArchCores || [];
+    if (coresBox && cores.length > 0) {
+      coresBox.innerHTML = `
+        <div style="margin:6px 0 10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong style="font-size:14px;">Núcleos do RetroArch (Prontos para Jogar)</strong>
+            <div style="font-size:12px;color:var(--text-secondary);">Baixe ou verifique os núcleos de GameCube, Wii, PSP, 3DS, NDS, PS2, PS1, Mega Drive e GBA com 1 clique.</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;">
+          ${cores.map((c) => `
+            <div class="comp-card ${c.installed ? "installed" : ""}" style="padding:10px 12px;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:2px;">${escapeHtml(c.label)}</div>
+              <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;"><code>${escapeHtml(c.coreDll)}</code></div>
+              <div class="comp-footer">
+                <span class="comp-status-text ${c.installed ? "ok" : ""}">${c.installed ? "✓ Instalado" : "Pendente"}</span>
+                <button class="glass-btn small" data-ra-core="${escapeHtml(c.coreDll)}" ${c.installed ? "disabled" : ""}>${c.installed ? "✓ Pronto" : "Baixar Núcleo"}</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      coresBox.querySelectorAll("[data-ra-core]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const dll = btn.getAttribute("data-ra-core");
+          btn.disabled = true;
+          btn.textContent = "Baixando...";
+          try {
+            const res = await api("/api/retroarch/install-core", "POST", { coreDll: dll });
+            state.retroArchCores = res.retroArchCores || state.retroArchCores;
+            renderComponentsHub();
+            toast("Núcleo " + dll + " instalado!");
+          } catch (err) {
+            toast(err.message, "err");
+            btn.disabled = false;
+            btn.textContent = "Baixar Núcleo";
+          }
+        });
+      });
+    }
+
     const keyInput = el("hub-api-key-input");
     const keyStatus = el("hub-api-key-status");
     const hasKey = !!(state.settings.steamGridDbApiKey && state.settings.steamGridDbApiKey.trim());
@@ -2561,6 +2641,7 @@
         ${isNone ? "" : `
         <div class="support-card-actions">
           <button class="glass-btn small" data-import="${escapeHtml(s.key)}" type="button">${escapeHtml(s.buttonLabel || "Subir Arquivo")}</button>
+          ${(s.key === "ps2" || s.key === "ps1" || s.key === "retroarch") ? `<button class="glass-btn small" data-import-folder="${escapeHtml(s.key)}" type="button">Subir Pasta</button>` : ""}
           <button class="glass-btn small" data-open="${escapeHtml(s.key)}" type="button">Abrir Pasta</button>
         </div>`}
       `;
@@ -2568,11 +2649,26 @@
       if (impBtn) {
         impBtn.addEventListener("click", async () => {
           try {
-            const res = await api("/api/emulator/import-support", "POST", { key: s.key });
+            const res = await api("/api/emulator/import-support", "POST", { key: s.key, mode: "file" });
             if (!res.cancelled) {
               state.supportInfo = res.supportInfo || state.supportInfo;
               renderSupportFilesGrid();
               toast("Arquivo salvo em: " + s.consoleName + " — " + s.label);
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+      }
+      const impFolderBtn = card.querySelector("[data-import-folder]");
+      if (impFolderBtn) {
+        impFolderBtn.addEventListener("click", async () => {
+          try {
+            const res = await api("/api/emulator/import-support", "POST", { key: s.key, mode: "folder" });
+            if (!res.cancelled) {
+              state.supportInfo = res.supportInfo || state.supportInfo;
+              renderSupportFilesGrid();
+              toast((res.copiedCount || 0) + " arquivo(s) de BIOS copiado(s) para " + s.consoleName + "!");
             }
           } catch (err) {
             toast(err.message);

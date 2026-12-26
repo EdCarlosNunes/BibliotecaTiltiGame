@@ -185,6 +185,46 @@ namespace LiquidVault
             return "";
         }
 
+        public static List<Dictionary<string, object>> GetRetroArchCoreCatalog()
+        {
+            string raExe = DetectComponentPath("retroarch");
+            string coresDir = (!string.IsNullOrEmpty(raExe) && File.Exists(raExe))
+                ? Path.Combine(Path.GetDirectoryName(raExe) ?? "", "cores")
+                : "";
+
+            string[][] defs = new string[][]
+            {
+                new string[] { "wii", "GameCube / Nintendo Wii", "dolphin_libretro.dll" },
+                new string[] { "psp", "PlayStation Portable (PSP)", "ppsspp_libretro.dll" },
+                new string[] { "3ds", "Nintendo 3DS", "citra_libretro.dll" },
+                new string[] { "nds", "Nintendo DS", "melonds_libretro.dll" },
+                new string[] { "ps2", "PlayStation 2", "pcsx2_libretro.dll" },
+                new string[] { "ps1", "PlayStation 1", "swanstation_libretro.dll" },
+                new string[] { "gba", "Game Boy Advance (GBA)", "mgba_libretro.dll" },
+                new string[] { "genesis", "Mega Drive / Sega Genesis", "genesis_plus_gx_libretro.dll" },
+                new string[] { "n64", "Nintendo 64", "mupen64plus_next_libretro.dll" },
+                new string[] { "snes", "Super Nintendo (SNES)", "snes9x_libretro.dll" },
+                new string[] { "nes", "Nintendo (NES)", "nestopia_libretro.dll" },
+                new string[] { "gb", "Game Boy / Color", "gambatte_libretro.dll" }
+            };
+
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            for (int i = 0; i < defs.Length; i++)
+            {
+                string dll = defs[i][2];
+                bool installed = !string.IsNullOrEmpty(coresDir) && File.Exists(Path.Combine(coresDir, dll));
+                list.Add(new Dictionary<string, object>
+                {
+                    { "consoleKey", defs[i][0] },
+                    { "label", defs[i][1] },
+                    { "coreDll", dll },
+                    { "installed", installed },
+                    { "hasRetroArch", !string.IsNullOrEmpty(raExe) && File.Exists(raExe) }
+                });
+            }
+            return list;
+        }
+
         public bool StartInstall(string id, Action onFinished)
         {
             lock (_lock)

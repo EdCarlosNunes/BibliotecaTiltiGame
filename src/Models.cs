@@ -119,6 +119,7 @@ namespace LiquidVault
         public bool HasLocalCover { get; set; }
         public string CoverSource { get; set; } // "local", "steamgriddb", "none"
         public long LastModifiedUtc { get; set; }
+        public long ReleaseDateTicks { get; set; }
         public int TotalFilesCount { get; set; }
         public bool IsDownloaded { get; set; }
         public bool IsFavorite { get; set; }
@@ -263,6 +264,7 @@ namespace LiquidVault
         public int Connections { get; set; }
         public int Seeders { get; set; }
         public int Leechers { get; set; }
+        public bool PostProcessed { get; set; }
         public long EtaSeconds { get; set; }
         public double Progress { get; set; }
         public string ErrorMessage { get; set; }

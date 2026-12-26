@@ -324,6 +324,108 @@ namespace LiquidVault
             return "";
         }
 
+        public static void ConfigurePs2BiosIni(string biosDir, AppSettings settings)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(biosDir) || !Directory.Exists(biosDir)) return;
+                string[] bins = Directory.GetFiles(biosDir, "*.bin", SearchOption.TopDirectoryOnly);
+                string bestBios = "";
+                for (int i = 0; i < bins.Length; i++)
+                {
+                    FileInfo fi = new FileInfo(bins[i]);
+                    if (fi.Length < 2 * 1024 * 1024) continue;
+                    string fn = fi.Name;
+                    if (string.IsNullOrEmpty(bestBios) || fn.IndexOf("USA", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        bestBios = fn;
+                        if (fn.IndexOf("USA", StringComparison.OrdinalIgnoreCase) >= 0) break;
+                    }
+                }
+                if (string.IsNullOrEmpty(bestBios)) return;
+
+                List<string> iniPaths = new List<string>();
+                iniPaths.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "inis", "PCSX2.ini"));
+                string ps2Exe = GetPathForKey("ps2", settings);
+                if (!string.IsNullOrEmpty(ps2Exe) && File.Exists(ps2Exe))
+                {
+                    iniPaths.Add(Path.Combine(Path.GetDirectoryName(ps2Exe) ?? "", "inis", "PCSX2.ini"));
+                }
+
+                for (int i = 0; i < iniPaths.Count; i++)
+                {
+                    string iniPath = iniPaths[i];
+                    string iniDir = Path.GetDirectoryName(iniPath) ?? "";
+                    if (!Directory.Exists(iniDir)) Directory.CreateDirectory(iniDir);
+                    if (!File.Exists(iniPath))
+                    {
+                        File.WriteAllText(iniPath,
+                            "[UI]\r\nSetupWizardIncomplete = false\r\n\r\n[Folders]\r\nBios = " + biosDir +
+                            "\r\n\r\n[Filenames]\r\nBIOS = " + bestBios + "\r\n",
+                            System.Text.Encoding.UTF8);
+                        continue;
+                    }
+
+                    string[] lines = File.ReadAllLines(iniPath, System.Text.Encoding.UTF8);
+                    List<string> outLines = new List<string>();
+                    string section = "";
+                    bool wroteBiosFolder = false;
+                    bool wroteBiosFile = false;
+                    for (int l = 0; l < lines.Length; l++)
+                    {
+                        string line = lines[l];
+                        string trimmed = line.Trim();
+                        if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+                        {
+                            if (section.Equals("Folders", StringComparison.OrdinalIgnoreCase) && !wroteBiosFolder)
+                            {
+                                outLines.Add("Bios = " + biosDir);
+                                wroteBiosFolder = true;
+                            }
+                            if (section.Equals("Filenames", StringComparison.OrdinalIgnoreCase) && !wroteBiosFile)
+                            {
+                                outLines.Add("BIOS = " + bestBios);
+                                wroteBiosFile = true;
+                            }
+                            section = trimmed.Substring(1, trimmed.Length - 2).Trim();
+                            outLines.Add(line);
+                            continue;
+                        }
+                        if (section.Equals("Folders", StringComparison.OrdinalIgnoreCase) && trimmed.StartsWith("Bios", StringComparison.OrdinalIgnoreCase) && trimmed.Contains("="))
+                        {
+                            outLines.Add("Bios = " + biosDir);
+                            wroteBiosFolder = true;
+                            continue;
+                        }
+                        if (section.Equals("Filenames", StringComparison.OrdinalIgnoreCase) && trimmed.StartsWith("BIOS", StringComparison.OrdinalIgnoreCase) && trimmed.Contains("="))
+                        {
+                            outLines.Add("BIOS = " + bestBios);
+                            wroteBiosFile = true;
+                            continue;
+                        }
+                        if (section.Equals("UI", StringComparison.OrdinalIgnoreCase) && trimmed.StartsWith("SetupWizardIncomplete", StringComparison.OrdinalIgnoreCase) && trimmed.Contains("="))
+                        {
+                            outLines.Add("SetupWizardIncomplete = false");
+                            continue;
+                        }
+                        outLines.Add(line);
+                    }
+                    if (!wroteBiosFolder)
+                    {
+                        outLines.Add("[Folders]");
+                        outLines.Add("Bios = " + biosDir);
+                    }
+                    if (!wroteBiosFile)
+                    {
+                        outLines.Add("[Filenames]");
+                        outLines.Add("BIOS = " + bestBios);
+                    }
+                    File.WriteAllLines(iniPath, outLines.ToArray(), System.Text.Encoding.UTF8);
+                }
+            }
+            catch { }
+        }
+
         public static int CountSupportFiles(string folder)
         {
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return 0;
