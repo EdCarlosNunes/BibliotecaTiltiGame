@@ -417,18 +417,14 @@ namespace LiquidVault
                 }
             }
 
-            // Priority 2: Cached cover in covers directory by game ID
-            string coversDir = SettingsStore.GetCoversDirectory();
-            for (int i = 0; i < ImageExts.Length; i++)
+            // Priority 2: Cached cover in covers directory by game ID (or portable pack ID)
+            string cached = FindCachedCoverByCandidateIds(item);
+            if (!string.IsNullOrEmpty(cached))
             {
-                string cached = Path.Combine(coversDir, item.Id + ImageExts[i]);
-                if (File.Exists(cached))
-                {
-                    item.HasLocalCover = true;
-                    item.CoverSource = "steamgriddb";
-                    item.CoverUrl = "/api/cover?id=" + Uri.EscapeDataString(item.Id) + "&t=" + File.GetLastWriteTimeUtc(cached).Ticks;
-                    return;
-                }
+                item.HasLocalCover = true;
+                item.CoverSource = "steamgriddb";
+                item.CoverUrl = "/api/cover?id=" + Uri.EscapeDataString(item.Id) + "&t=" + File.GetLastWriteTimeUtc(cached).Ticks;
+                return;
             }
 
             // Priority 3: Local image right beside the game/torrent file (e.g., from Telegram!)
@@ -472,6 +468,49 @@ namespace LiquidVault
             item.CoverUrl = "";
         }
 
+        private static string FindCachedCoverByCandidateIds(GameItem item)
+        {
+            if (item == null) return null;
+            List<string> candidateIds = new List<string>();
+            if (!string.IsNullOrEmpty(item.Id)) candidateIds.Add(item.Id);
+
+            if (!string.IsNullOrEmpty(item.TorrentFileName))
+            {
+                string cat = item.Category ?? "";
+                string relPath = (string.IsNullOrEmpty(cat) || string.Equals(cat, "Geral", StringComparison.OrdinalIgnoreCase))
+                    ? item.TorrentFileName
+                    : Path.Combine(cat, item.TorrentFileName);
+                string relId = MakeId(relPath.ToLowerInvariant());
+                if (!candidateIds.Contains(relId)) candidateIds.Add(relId);
+
+                string originId = MakeId(("c:\\users\\ed\\downloads\\biblioteca_torrent_tilty\\biblioteca_torrent_tilty\\jogos\\" + relPath).ToLowerInvariant());
+                if (!candidateIds.Contains(originId)) candidateIds.Add(originId);
+            }
+
+            List<string> coverDirs = new List<string>();
+            string primaryCovers = SettingsStore.GetCoversDirectory();
+            if (!string.IsNullOrEmpty(primaryCovers) && Directory.Exists(primaryCovers)) coverDirs.Add(primaryCovers);
+
+            string portableCovers = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TiltyData", "covers");
+            if (Directory.Exists(portableCovers) && !string.Equals(portableCovers, primaryCovers, StringComparison.OrdinalIgnoreCase))
+            {
+                coverDirs.Add(portableCovers);
+            }
+
+            for (int d = 0; d < coverDirs.Count; d++)
+            {
+                for (int c = 0; c < candidateIds.Count; c++)
+                {
+                    for (int i = 0; i < ImageExts.Length; i++)
+                    {
+                        string path = Path.Combine(coverDirs[d], candidateIds[c] + ImageExts[i]);
+                        if (File.Exists(path)) return path;
+                    }
+                }
+            }
+            return null;
+        }
+
         public static string FindCoverFilePath(GameItem item, CoverOverrideMap overrides)
         {
             if (item == null) return null;
@@ -482,12 +521,8 @@ namespace LiquidVault
                 if (File.Exists(mappedFile)) return mappedFile;
             }
 
-            string coversDir = SettingsStore.GetCoversDirectory();
-            for (int i = 0; i < ImageExts.Length; i++)
-            {
-                string cached = Path.Combine(coversDir, item.Id + ImageExts[i]);
-                if (File.Exists(cached)) return cached;
-            }
+            string cached = FindCachedCoverByCandidateIds(item);
+            if (!string.IsNullOrEmpty(cached)) return cached;
 
             string dir = Path.GetDirectoryName(item.TorrentPath);
             string baseName = Path.GetFileNameWithoutExtension(item.TorrentPath);

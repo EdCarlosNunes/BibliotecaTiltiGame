@@ -398,6 +398,7 @@ namespace TiltyInstaller
                             if (exitCode == 0)
                             {
                                 cachedUnlockPwd = pwd;
+                                FlattenNestedCoversFolder(tiltyDataDest);
                                 break;
                             }
                             cachedUnlockPwd = null;
@@ -542,6 +543,27 @@ namespace TiltyInstaller
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        private static void FlattenNestedCoversFolder(string tiltyDataDest)
+        {
+            try
+            {
+                string nestedTilty = Path.Combine(tiltyDataDest, "TiltyData");
+                if (Directory.Exists(nestedTilty))
+                {
+                    foreach (string sub in Directory.GetDirectories(nestedTilty))
+                    {
+                        string dest = Path.Combine(tiltyDataDest, Path.GetFileName(sub));
+                        if (!Directory.Exists(dest)) Directory.Move(sub, dest);
+                    }
+                    if (Directory.GetFiles(nestedTilty).Length == 0 && Directory.GetDirectories(nestedTilty).Length == 0)
+                    {
+                        Directory.Delete(nestedTilty, false);
+                    }
+                }
+            }
+            catch { }
         }
 
         private static void FlattenNestedJogosFolder(string installDir)
