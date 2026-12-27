@@ -52,6 +52,22 @@ namespace LiquidVault
         private System.Threading.Timer _watchDebounce;
         private int _libraryVersion = 1;
         private volatile bool _initialScanDone = false;
+        public event Action<int, string, string> OnBootProgress;
+        public int LastBootPercent { get; private set; }
+        public string LastBootStatus { get; private set; }
+        public string LastBootCore { get; private set; }
+
+        private void ReportBoot(int percent, string status, string core)
+        {
+            LastBootPercent = percent;
+            LastBootStatus = status;
+            LastBootCore = core;
+            Action<int, string, string> cb = OnBootProgress;
+            if (cb != null)
+            {
+                try { cb(percent, status, core); } catch { }
+            }
+        }
         private readonly object _nszJobLock = new object();
         private volatile bool _nszRunning;
         private string _nszGameId = "";
@@ -81,9 +97,13 @@ namespace LiquidVault
             {
                 try
                 {
+                    ReportBoot(15, "Escaneando biblioteca de jogos e consoles...", "LibraryScanner");
                     LibraryScanResult lib = LibraryScanner.Scan(_settings.TorrentsRootFolder, _settings);
+                    ReportBoot(48, "Verificando jogos baixados e emuladores...", "EmulatorManager");
                     List<GameItem> dls = LibraryScanner.ScanDownloadedAndManualGames(_settings);
+                    ReportBoot(74, "Detectando jogos instalados no PC...", "PcGameScanner");
                     List<InstalledGameItem> pcs = PcGameScanner.ScanAll(_settings);
+                    ReportBoot(90, "Preparando conquistas e interface...", "TrophyService");
                     lock (_scanLock)
                     {
                         _library = lib;
@@ -98,6 +118,7 @@ namespace LiquidVault
                 finally
                 {
                     _initialScanDone = true;
+                    ReportBoot(100, "Biblioteca pronta!", "Concluído");
                 }
             });
             initScan.IsBackground = true;
@@ -361,6 +382,25 @@ namespace LiquidVault
                 {
                     ServeEmbedded(stream, "LiquidVault.ui.icon.png", "image/png");
                     return;
+                }
+                if (path == "/splash.html")
+                {
+                    ServeEmbedded(stream, "LiquidVault.ui.splash.html", "text/html; charset=utf-8");
+                    return;
+                }
+                if (path.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase))
+                {
+                    string assetFile = Path.GetFileName(path);
+                    if (!string.IsNullOrEmpty(assetFile) && assetFile.IndexOf("..") < 0)
+                    {
+                        string ext = (Path.GetExtension(assetFile) ?? "").ToLowerInvariant();
+                        string ct = ext == ".mp4" ? "video/mp4"
+                            : ext == ".png" ? "image/png"
+                            : ext == ".glsl" ? "text/plain; charset=utf-8"
+                            : "application/octet-stream";
+                        ServeEmbedded(stream, "LiquidVault.ui.assets." + assetFile, ct);
+                        return;
+                    }
                 }
                 if (path.StartsWith("/console-icons/", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                 {

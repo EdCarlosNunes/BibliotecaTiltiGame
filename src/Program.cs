@@ -31,23 +31,135 @@ namespace LiquidVault
 
             WebView2 webView = new WebView2();
             webView.Dock = DockStyle.Fill;
-            webView.DefaultBackgroundColor = Color.FromArgb(20, 24, 34);
+            webView.DefaultBackgroundColor = Color.FromArgb(45, 45, 47);
             uiHost.Controls.Add(webView);
+
+            // Borderless 16:9 Splash Screen loading splash.html + assets/splash_tilt.mp4
+            Form splashForm = new Form();
+            splashForm.Text = "Biblioteca Tilt Games";
+            splashForm.FormBorderStyle = FormBorderStyle.None;
+            splashForm.StartPosition = FormStartPosition.CenterScreen;
+            splashForm.Size = new Size(960, 540);
+            splashForm.BackColor = Color.FromArgb(6, 11, 24);
+            splashForm.TopMost = true;
+            splashForm.ShowInTaskbar = true;
+            try { splashForm.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; } catch { }
+
+            WebView2 splashView = new WebView2();
+            splashView.Dock = DockStyle.Fill;
+            splashView.DefaultBackgroundColor = Color.FromArgb(6, 11, 24);
+            splashForm.Controls.Add(splashView);
+
+            bool splashTransitioned = false;
+            bool splashWebReady = false;
+
+            Action<int, string, string> pushProgress = delegate(int pct, string status, string core)
+            {
+                if (splashForm.IsDisposed || splashTransitioned) return;
+                try
+                {
+                    splashForm.BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (splashForm.IsDisposed || splashTransitioned) return;
+                        if (splashWebReady && splashView.CoreWebView2 != null)
+                        {
+                            string sEsc = (status ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
+                            string cEsc = (core ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
+                            splashView.CoreWebView2.ExecuteScriptAsync(
+                                string.Format("if(window.setProgress) window.setProgress({0}, '{1}', '{2}');", pct, sEsc, cEsc)
+                            );
+                        }
+                        if (pct >= 100 && !splashTransitioned)
+                        {
+                            splashTransitioned = true;
+                            System.Windows.Forms.Timer fade = new System.Windows.Forms.Timer();
+                            fade.Interval = 25;
+                            fade.Tick += delegate
+                            {
+                                if (splashForm.IsDisposed) { fade.Stop(); fade.Dispose(); return; }
+                                splashForm.Opacity = Math.Max(0.0, splashForm.Opacity - 0.12);
+                                if (splashForm.Opacity <= 0.05)
+                                {
+                                    fade.Stop();
+                                    fade.Dispose();
+                                    uiHost.Show();
+                                    uiHost.Activate();
+                                    splashForm.Close();
+                                }
+                            };
+                            fade.Start();
+                        }
+                    });
+                }
+                catch { }
+            };
 
             uiHost.Load += delegate
             {
                 InitializeWebView(uiHost, webView, url);
             };
+            uiHost.FormClosed += delegate
+            {
+                Application.ExitThread();
+            };
 
+            server.OnBootProgress += pushProgress;
+
+            splashForm.Load += delegate
+            {
+                InitializeSplashWebView(splashForm, splashView, url + "splash.html", delegate
+                {
+                    splashWebReady = true;
+                    int p = server.LastBootPercent > 0 ? server.LastBootPercent : 15;
+                    pushProgress(p, server.LastBootStatus ?? "Carregando biblioteca de jogos, núcleos e emuladores...", server.LastBootCore ?? "Inicializando...");
+                });
+            };
+
+            // Hide main window until splash finishes (keeps Application.Run alive on splashForm -> uiHost)
+            splashForm.Show();
             try
             {
-                Application.Run(uiHost);
+                Application.Run(new ApplicationContext());
             }
             finally
             {
                 engine.Shutdown();
                 server.Stop();
             }
+        }
+
+        private static void InitializeSplashWebView(Form splashForm, WebView2 splashView, string splashUrl, Action onReady)
+        {
+            try
+            {
+                string profileDir = Path.Combine(SettingsStore.GetDataDirectory(), "webview2_profile");
+                if (!Directory.Exists(profileDir)) Directory.CreateDirectory(profileDir);
+
+                CoreWebView2Environment.CreateAsync(null, profileDir, null).ContinueWith(delegate(Task<CoreWebView2Environment> t)
+                {
+                    if (splashForm.IsDisposed || t.IsFaulted || t.Result == null) return;
+                    splashForm.BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (splashForm.IsDisposed) return;
+                        splashView.EnsureCoreWebView2Async(t.Result).ContinueWith(delegate(Task it)
+                        {
+                            if (splashForm.IsDisposed || it.IsFaulted) return;
+                            splashForm.BeginInvoke((MethodInvoker)delegate
+                            {
+                                if (splashForm.IsDisposed || splashView.CoreWebView2 == null) return;
+                                splashView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                                splashView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                                splashView.CoreWebView2.NavigationCompleted += delegate
+                                {
+                                    if (onReady != null) onReady();
+                                };
+                                splashView.CoreWebView2.Navigate(splashUrl);
+                            });
+                        });
+                    });
+                });
+            }
+            catch { }
         }
 
         private static void InitializeWebView(UiHostForm uiHost, WebView2 webView, string url)

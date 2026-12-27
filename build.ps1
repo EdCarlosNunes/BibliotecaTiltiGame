@@ -47,6 +47,15 @@ $resStyles = (Join-Path $src "ui\styles.css") + ",LiquidVault.ui.styles.css"
 $resShells = (Join-Path $src "ui\shells.js") + ",LiquidVault.ui.shells.js"
 $resApp = (Join-Path $src "ui\app.js") + ",LiquidVault.ui.app.js"
 $resIcon = (Join-Path $src "ui\icon.png") + ",LiquidVault.ui.icon.png"
+$resSplashHtml = (Join-Path $src "ui\splash.html") + ",LiquidVault.ui.splash.html"
+
+$assetResources = @()
+$assetsDir = Join-Path $src "ui\assets"
+if (Test-Path $assetsDir) {
+    Get-ChildItem $assetsDir -File | ForEach-Object {
+        $assetResources += "/resource:$($_.FullName),LiquidVault.ui.assets.$($_.Name)"
+    }
+}
 
 $consoleIconResources = @()
 $consoleIconsDir = Join-Path $src "ui\console_icons"
@@ -86,6 +95,8 @@ $manifestPath = Join-Path $src "app.manifest"
     "/resource:$resShells" `
     "/resource:$resApp" `
     "/resource:$resIcon" `
+    "/resource:$resSplashHtml" `
+    $assetResources `
     $consoleIconResources `
     $csFiles
 
