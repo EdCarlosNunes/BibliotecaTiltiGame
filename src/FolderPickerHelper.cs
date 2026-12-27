@@ -164,20 +164,104 @@ namespace LiquidVault
         {
             if (!_allowExit && e.CloseReason == CloseReason.UserClosing)
             {
-                e.Cancel = true;
-                Hide();
-                if (!_shownTrayHint && _trayIcon != null)
+                int choice = ShowCloseOrMinimizeDialog();
+                if (choice == 1)
                 {
-                    _shownTrayHint = true;
-                    try
+                    // Minimize to tray (downloads & trophies continue in background)
+                    e.Cancel = true;
+                    Hide();
+                    if (!_shownTrayHint && _trayIcon != null)
                     {
-                        _trayIcon.ShowBalloonTip(3000, "Biblioteca Tilt Games", "Minimizado na bandeja! Continuo monitorando suas conquistas em segundo plano.", ToolTipIcon.Info);
+                        _shownTrayHint = true;
+                        try
+                        {
+                            _trayIcon.ShowBalloonTip(3000, "Biblioteca Tilt Games", "Minimizado na bandeja! Downloads e conquistas continuam em segundo plano.", ToolTipIcon.Info);
+                        }
+                        catch { }
                     }
-                    catch { }
+                    return;
                 }
+                if (choice == 2)
+                {
+                    // Exit completely
+                    _allowExit = true;
+                    if (_trayIcon != null)
+                    {
+                        try { _trayIcon.Visible = false; _trayIcon.Dispose(); } catch { }
+                    }
+                    if (_onExitRequested != null) _onExitRequested();
+                    base.OnFormClosing(e);
+                    return;
+                }
+                // Cancel
+                e.Cancel = true;
                 return;
             }
+            if (_trayIcon != null)
+            {
+                try { _trayIcon.Visible = false; _trayIcon.Dispose(); } catch { }
+            }
             base.OnFormClosing(e);
+        }
+
+        private int ShowCloseOrMinimizeDialog()
+        {
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "Biblioteca Tilt Games";
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.MinimizeBox = false;
+                dlg.MaximizeBox = false;
+                dlg.ClientSize = new Size(440, 155);
+                dlg.BackColor = Color.FromArgb(34, 36, 42);
+                dlg.ForeColor = Color.White;
+                dlg.TopMost = true;
+
+                Label lbl = new Label();
+                lbl.Text = "Deseja minimizar para a bandeja do Windows (downloads e conquistas continuam em segundo plano) ou fechar o aplicativo completamente?";
+                lbl.Location = new Point(18, 18);
+                lbl.Size = new Size(404, 62);
+                lbl.Font = new Font("Segoe UI", 9.5f);
+                dlg.Controls.Add(lbl);
+
+                int result = 0;
+
+                Button btnMin = new Button();
+                btnMin.Text = "Minimizar (2º Plano)";
+                btnMin.Location = new Point(18, 98);
+                btnMin.Size = new Size(148, 34);
+                btnMin.BackColor = Color.FromArgb(45, 130, 240);
+                btnMin.ForeColor = Color.White;
+                btnMin.FlatStyle = FlatStyle.Flat;
+                btnMin.Click += delegate { result = 1; dlg.Close(); };
+                dlg.Controls.Add(btnMin);
+
+                Button btnExit = new Button();
+                btnExit.Text = "Fechar Tudo";
+                btnExit.Location = new Point(176, 98);
+                btnExit.Size = new Size(122, 34);
+                btnExit.BackColor = Color.FromArgb(190, 52, 52);
+                btnExit.ForeColor = Color.White;
+                btnExit.FlatStyle = FlatStyle.Flat;
+                btnExit.Click += delegate { result = 2; dlg.Close(); };
+                dlg.Controls.Add(btnExit);
+
+                Button btnCancel = new Button();
+                btnCancel.Text = "Cancelar";
+                btnCancel.Location = new Point(308, 98);
+                btnCancel.Size = new Size(112, 34);
+                btnCancel.BackColor = Color.FromArgb(62, 65, 74);
+                btnCancel.ForeColor = Color.White;
+                btnCancel.FlatStyle = FlatStyle.Flat;
+                btnCancel.Click += delegate { result = 0; dlg.Close(); };
+                dlg.Controls.Add(btnCancel);
+
+                dlg.AcceptButton = btnMin;
+                dlg.CancelButton = btnCancel;
+                dlg.ShowDialog(this);
+                return result;
+            }
         }
 
         protected override void Dispose(bool disposing)

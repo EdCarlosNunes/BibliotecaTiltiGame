@@ -2972,6 +2972,14 @@ namespace LiquidVault
             }
 
             string targetPath = !string.IsNullOrEmpty(game.DownloadedPath) ? game.DownloadedPath : game.TorrentPath;
+            if (deleteFiles && (string.IsNullOrEmpty(targetPath) || string.Equals(Path.GetExtension(targetPath), ".torrent", StringComparison.OrdinalIgnoreCase)))
+            {
+                string resolved = FindPlayableRomFile(game);
+                if (!string.IsNullOrEmpty(resolved) && !string.Equals(Path.GetExtension(resolved), ".torrent", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetPath = resolved;
+                }
+            }
             if (_settings.ManualEmulatorGames != null)
             {
                 _settings.ManualEmulatorGames.RemoveAll(delegate(ManualEmulatorGameConfig m)
@@ -3002,18 +3010,26 @@ namespace LiquidVault
                 {
                     try
                     {
+                        _engine.RemoveDownloadByGameOrPath(game.Id, fullTarget);
                         if (File.Exists(fullTarget))
                         {
+                            try { File.SetAttributes(fullTarget, FileAttributes.Normal); } catch { }
                             File.Delete(fullTarget);
+                            if (File.Exists(fullTarget + ".aria2")) { try { File.Delete(fullTarget + ".aria2"); } catch { } }
                         }
                         else if (Directory.Exists(fullTarget))
                         {
+                            foreach (string f in Directory.GetFiles(fullTarget, "*", SearchOption.AllDirectories))
+                            {
+                                try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
+                            }
                             Directory.Delete(fullTarget, true);
+                            if (File.Exists(fullTarget.TrimEnd('\\') + ".aria2")) { try { File.Delete(fullTarget.TrimEnd('\\') + ".aria2"); } catch { } }
                         }
                     }
                     catch (Exception ex)
                     {
-                        WriteJson(stream, 500, new Dictionary<string, object> { { "error", "Erro ao apagar arquivo: " + ex.Message } });
+                        WriteJson(stream, 400, new Dictionary<string, object> { { "error", "Não foi possível apagar o arquivo (feche o emulador/jogo se estiver aberto): " + ex.Message } });
                         return;
                     }
                 }

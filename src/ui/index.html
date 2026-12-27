@@ -771,6 +771,28 @@
     </div>
   </div>
 
+  <!-- Confirm Delete Modal -->
+  <div class="modal-backdrop hidden" id="confirm-delete-modal">
+    <div class="confirm-dialog glass-panel">
+      <h3 id="confirm-delete-title">Apagar do PC</h3>
+      <p id="confirm-delete-msg">Você tem certeza que deseja apagar este jogo permanentemente do seu computador?</p>
+      <div class="confirm-delete-path" id="confirm-delete-path"></div>
+      <div class="confirm-delete-status hidden" id="confirm-delete-status">Excluindo arquivo do computador...</div>
+      <div class="confirm-delete-actions">
+        <button class="glass-btn" id="btn-confirm-delete-cancel" type="button">Cancelar</button>
+        <button class="glass-btn danger" id="btn-confirm-delete-ok" type="button">OK, Apagar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Context Menu for Jogos Baixados -->
+  <div class="dl-context-menu hidden" id="dl-context-menu" role="menu">
+    <button type="button" class="dl-ctx-item" id="ctx-dl-play">▶ Jogar</button>
+    <button type="button" class="dl-ctx-item" id="ctx-dl-folder">📂 Abrir Pasta</button>
+    <div class="dl-ctx-sep"></div>
+    <button type="button" class="dl-ctx-item danger" id="ctx-dl-delete">🗑 Apagar do PC...</button>
+  </div>
+
   <!-- Floating Glass Toast -->
   <div class="toast-container" id="toast-container"></div>
 

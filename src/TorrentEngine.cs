@@ -1183,6 +1183,47 @@ namespace LiquidVault
             return true;
         }
 
+        public void RemoveDownloadByGameOrPath(string gameId, string targetPath)
+        {
+            List<string> toRemove = new List<string>();
+            string fullTarget = "";
+            try { if (!string.IsNullOrEmpty(targetPath)) fullTarget = Path.GetFullPath(targetPath).TrimEnd('\\'); } catch { }
+
+            lock (_lock)
+            {
+                foreach (KeyValuePair<string, DownloadItem> kv in _downloads)
+                {
+                    DownloadItem d = kv.Value;
+                    if (d == null) continue;
+                    bool match = (!string.IsNullOrEmpty(gameId) && string.Equals(d.GameId, gameId, StringComparison.OrdinalIgnoreCase));
+                    if (!match && !string.IsNullOrEmpty(fullTarget))
+                    {
+                        if (!string.IsNullOrEmpty(d.OutputPath) && d.OutputPath.IndexOf(fullTarget, StringComparison.OrdinalIgnoreCase) >= 0) match = true;
+                        else if (d.DownloadedFiles != null)
+                        {
+                            for (int i = 0; i < d.DownloadedFiles.Count; i++)
+                            {
+                                if (!string.IsNullOrEmpty(d.DownloadedFiles[i]) && d.DownloadedFiles[i].IndexOf(fullTarget, StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    match = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (match) toRemove.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                RemoveDownload(toRemove[i]);
+            }
+            if (toRemove.Count > 0)
+            {
+                Thread.Sleep(250);
+            }
+        }
+
         public DownloadItem GetById(string id)
         {
             lock (_lock)

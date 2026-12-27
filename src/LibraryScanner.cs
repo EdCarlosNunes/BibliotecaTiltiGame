@@ -831,12 +831,15 @@ namespace LiquidVault
         private static void CollectPlayableRecursive(string dir, int depth, List<string> results)
         {
             if (depth < 0 || string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || results.Count >= 400) return;
+            // Skip folders with an active/incomplete aria2 download control file
+            if (File.Exists(dir.TrimEnd('\\') + ".aria2")) return;
             try
             {
                 string[] files = Directory.GetFiles(dir);
                 for (int i = 0; i < files.Length; i++)
                 {
                     string f = files[i];
+                    if (File.Exists(f + ".aria2") || File.Exists(f + ".part") || File.Exists(f + ".tmp")) continue;
                     string name = Path.GetFileName(f);
                     string ext = Path.GetExtension(f);
                     bool isSpecial = string.Equals(name, "EBOOT.BIN", StringComparison.OrdinalIgnoreCase) ||

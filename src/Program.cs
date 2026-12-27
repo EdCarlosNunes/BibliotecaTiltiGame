@@ -17,17 +17,58 @@ namespace LiquidVault
         [STAThread]
         static void Main()
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            const string mutexName = "BibliotecaTiltGames_SingleInstance_Mutex";
+            const string showEventName = "BibliotecaTiltGames_ShowWindow_Event";
+            bool createdNew = false;
+            using (Mutex singleMutex = new Mutex(true, mutexName, out createdNew))
+            {
+                if (!createdNew)
+                {
+                    try
+                    {
+                        using (EventWaitHandle ev = EventWaitHandle.OpenExisting(showEventName))
+                        {
+                            ev.Set();
+                        }
+                    }
+                    catch { }
+                    return;
+                }
 
-            int port = FindFreePort();
-            string url = "http://127.0.0.1:" + port + "/";
-            TorrentEngine engine = new TorrentEngine();
+                EventWaitHandle showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
-            UiHostForm uiHost = new UiHostForm(null, null);
-            TrophyOverlayManager.Initialize(uiHost);
-            ApiServer server = new ApiServer(port, engine, uiHost);
-            server.Start();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+
+                int port = FindFreePort();
+                string url = "http://127.0.0.1:" + port + "/";
+                TorrentEngine engine = new TorrentEngine();
+
+                UiHostForm uiHost = new UiHostForm(null, null);
+                TrophyOverlayManager.Initialize(uiHost);
+                ApiServer server = new ApiServer(port, engine, uiHost);
+                server.Start();
+
+                Thread wakeThread = new Thread((ThreadStart)delegate
+                {
+                    while (true)
+                    {
+                        try
+                        {
+                            showEvent.WaitOne();
+                            if (!uiHost.IsDisposed)
+                            {
+                                uiHost.BeginInvoke((MethodInvoker)delegate
+                                {
+                                    if (!uiHost.IsDisposed) uiHost.ShowAndFocus();
+                                });
+                            }
+                        }
+                        catch { break; }
+                    }
+                });
+                wakeThread.IsBackground = true;
+                wakeThread.Start();
 
             WebView2 webView = new WebView2();
             webView.Dock = DockStyle.Fill;
@@ -123,8 +164,10 @@ namespace LiquidVault
             }
             finally
             {
+                try { showEvent.Dispose(); } catch { }
                 engine.Shutdown();
                 server.Stop();
+            }
             }
         }
 

@@ -517,6 +517,9 @@
           <td style="text-align:right;color:var(--text-muted);">›</td>
         `;
         tr.addEventListener("click", () => openDetailView("library", game.id));
+        if (state.activeView === "downloaded") {
+          tr.addEventListener("contextmenu", (e) => openDownloadedContextMenu(e, game));
+        }
         frag.appendChild(tr);
       });
       listBody.innerHTML = "";
@@ -563,6 +566,9 @@
       `;
 
       card.addEventListener("click", () => openDetailView("library", game.id));
+      if (state.activeView === "downloaded") {
+        card.addEventListener("contextmenu", (e) => openDownloadedContextMenu(e, game));
+      }
       frag.appendChild(card);
     });
     grid.innerHTML = "";
@@ -1961,28 +1967,127 @@
     });
   }
 
-  async function handleRemoveDownloadedGame(deleteFiles) {
-    const item = getCurrentDetailItem();
+  let _pendingDeleteItem = null;
+  let _ctxMenuGame = null;
+
+  function hideDownloadedContextMenu() {
+    const menu = el("dl-context-menu");
+    if (menu) menu.classList.add("hidden");
+  }
+
+  function openDownloadedContextMenu(e, game) {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = el("dl-context-menu");
+    if (!menu || !game) return;
+    _ctxMenuGame = game;
+    menu.classList.remove("hidden");
+    const mw = 195;
+    const mh = 125;
+    const x = Math.min(e.clientX, (window.innerWidth || 1200) - mw);
+    const y = Math.min(e.clientY, (window.innerHeight || 800) - mh);
+    menu.style.left = Math.max(8, x) + "px";
+    menu.style.top = Math.max(8, y) + "px";
+  }
+
+  document.addEventListener("click", () => hideDownloadedContextMenu());
+
+  if (el("ctx-dl-play")) {
+    el("ctx-dl-play").addEventListener("click", () => {
+      const g = _ctxMenuGame;
+      hideDownloadedContextMenu();
+      if (g) launchExternalEmulator(g.id);
+    });
+  }
+  if (el("ctx-dl-folder")) {
+    el("ctx-dl-folder").addEventListener("click", async () => {
+      const g = _ctxMenuGame;
+      hideDownloadedContextMenu();
+      if (!g) return;
+      try { await api("/api/open-folder", "POST", { id: g.id }); } catch (err) { toast(err.message, "err"); }
+    });
+  }
+  if (el("ctx-dl-delete")) {
+    el("ctx-dl-delete").addEventListener("click", () => {
+      const g = _ctxMenuGame;
+      hideDownloadedContextMenu();
+      if (g) openConfirmDeleteModal(g);
+    });
+  }
+
+  function openConfirmDeleteModal(item) {
     if (!item) return;
+    _pendingDeleteItem = item;
+    const modal = el("confirm-delete-modal");
+    if (!modal) return;
+    const target = item.downloadedPath || item.torrentPath || item.title;
+    el("confirm-delete-msg").textContent = `Você tem certeza que deseja apagar "${item.title}" permanentemente do seu computador?`;
+    el("confirm-delete-path").textContent = target;
+    el("confirm-delete-status").classList.add("hidden");
+    el("btn-confirm-delete-ok").disabled = false;
+    el("btn-confirm-delete-cancel").disabled = false;
+    el("btn-confirm-delete-ok").textContent = "OK, Apagar";
+    modal.classList.remove("hidden");
+  }
+
+  if (el("btn-confirm-delete-cancel")) {
+    el("btn-confirm-delete-cancel").addEventListener("click", () => {
+      _pendingDeleteItem = null;
+      const modal = el("confirm-delete-modal");
+      if (modal) modal.classList.add("hidden");
+    });
+  }
+
+  if (el("btn-confirm-delete-ok")) {
+    el("btn-confirm-delete-ok").addEventListener("click", async () => {
+      const item = _pendingDeleteItem;
+      if (!item) return;
+      const actionKey = "remove:" + item.id;
+      if (_busyActions.has(actionKey)) return;
+      _busyActions.add(actionKey);
+      el("confirm-delete-status").classList.remove("hidden");
+      el("btn-confirm-delete-ok").disabled = true;
+      el("btn-confirm-delete-cancel").disabled = true;
+      el("btn-confirm-delete-ok").textContent = "Excluindo...";
+      try {
+        const data = await api("/api/downloaded/remove", "POST", { id: item.id, deleteFiles: true });
+        _pendingDeleteItem = null;
+        el("confirm-delete-modal").classList.add("hidden");
+        state.detail.open = false;
+        applyStateData(data);
+        toast("Jogo apagado do computador!");
+      } catch (err) {
+        el("confirm-delete-status").classList.add("hidden");
+        el("btn-confirm-delete-ok").disabled = false;
+        el("btn-confirm-delete-cancel").disabled = false;
+        el("btn-confirm-delete-ok").textContent = "OK, Apagar";
+        toast(err.message || "Não foi possível apagar o arquivo.", "err");
+      } finally {
+        _busyActions.delete(actionKey);
+      }
+    });
+  }
+
+  async function handleRemoveDownloadedGame(deleteFiles, targetItem) {
+    const item = targetItem || getCurrentDetailItem();
+    if (!item) return;
+    if (deleteFiles) {
+      openConfirmDeleteModal(item);
+      return;
+    }
     const actionKey = "remove:" + item.id;
     if (_busyActions.has(actionKey)) return;
-    if (deleteFiles) {
-      const target = item.downloadedPath || item.torrentPath || item.title;
-      if (!window.confirm(`Tem certeza que deseja APAGAR PERMANENTEMENTE "${item.title}" do seu computador?\n\nArquivo/Pasta:\n${target}`)) {
-        return;
-      }
-    }
     _busyActions.add(actionKey);
     try {
       const data = await api("/api/downloaded/remove", "POST", {
         id: item.id,
-        deleteFiles: !!deleteFiles
+        deleteFiles: false
       });
       state.detail.open = false;
       applyStateData(data);
-      toast(deleteFiles ? "Jogo apagado do computador!" : "Jogo removido da lista.");
+      toast("Jogo removido da lista.");
     } catch (err) {
-      toast(err.message);
+      toast(err.message, "err");
     } finally {
       _busyActions.delete(actionKey);
     }
