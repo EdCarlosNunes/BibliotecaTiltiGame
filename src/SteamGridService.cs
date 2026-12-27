@@ -284,7 +284,7 @@ namespace LiquidVault
                     using (WebClient wc = new WebClient())
                     {
                         wc.Encoding = System.Text.Encoding.UTF8;
-                        wc.Headers[HttpRequestHeader.UserAgent] = "BibliotecaTiltiGame/2.0";
+                        wc.Headers[HttpRequestHeader.UserAgent] = "Biblioteca Tilt Games/2.0";
                         string url = "https://store.steampowered.com/api/storesearch/?term=" + Uri.EscapeDataString(query) + "&l=portuguese&cc=br";
                         string json = wc.DownloadString(url);
                         Dictionary<string, object> data = Json.Deserialize<Dictionary<string, object>>(json);
@@ -319,7 +319,7 @@ namespace LiquidVault
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.Method = "HEAD";
                 req.Timeout = 4000;
-                req.UserAgent = "BibliotecaTiltiGame/2.0";
+                req.UserAgent = "Biblioteca Tilt Games/2.0";
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 {
                     return resp.StatusCode == HttpStatusCode.OK;

@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-title Instalar Extras - Biblioteca Torrent Tilty
+title Instalar Extras - Biblioteca Tilt Games
 echo =================================================================
-echo   Biblioteca Torrent Tilty - Instalador de Extras
+echo   Biblioteca Tilt Games - Instalador de Extras
 echo =================================================================
 echo.
-echo Este script instala:
+echo Este script instala (via winget):
 echo   1. aria2 (motor interno de downloads torrent)
 echo   2. 7-Zip (extracao automatica de .rar e .7z)
 echo   3. RetroArch (opcional - emulador universal fallback)
@@ -39,6 +39,6 @@ if /I "%INSTALL_RA%"=="S" (
 
 echo.
 echo =================================================================
-echo   Concluido! Reinicie o Biblioteca Torrent Tilty para detectar.
+echo   Concluido! Reinicie o Biblioteca Tilt Games para detectar.
 echo =================================================================
 pause

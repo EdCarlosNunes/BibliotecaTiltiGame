@@ -265,6 +265,8 @@ namespace LiquidVault
         public int Seeders { get; set; }
         public int Leechers { get; set; }
         public bool PostProcessed { get; set; }
+        public bool PostProcessing { get; set; }
+        public List<string> DownloadedFiles { get; set; }
         public long EtaSeconds { get; set; }
         public double Progress { get; set; }
         public string ErrorMessage { get; set; }
@@ -275,6 +277,7 @@ namespace LiquidVault
         {
             EtaSeconds = -1;
             Peers = new List<PeerInfo>();
+            DownloadedFiles = new List<string>();
         }
     }
 }

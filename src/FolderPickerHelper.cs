@@ -19,11 +19,12 @@ namespace LiquidVault
             _onOpenRequested = onOpenRequested;
             _onExitRequested = onExitRequested;
 
-            Text = "BibliotecaTiltiGame";
+            Text = "Biblioteca Tilt Games";
+            FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1280, 820);
             MinimumSize = new Size(920, 620);
-            BackColor = Color.FromArgb(20, 24, 34);
+            BackColor = Color.FromArgb(45, 45, 47);
             ShowInTaskbar = true;
 
             try
@@ -36,14 +37,14 @@ namespace LiquidVault
             }
 
             ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Items.Add("Abrir BibliotecaTiltiGame", null, delegate
+            menu.Items.Add("Abrir Biblioteca Tilt Games", null, delegate
             {
                 ShowAndFocus();
                 if (_onOpenRequested != null) _onOpenRequested();
             });
             menu.Items.Add("Testar Notificação de Troféu", null, delegate
             {
-                TrophyOverlayManager.ShowTrophy(10, "Monitoramento Ativo!", "BibliotecaTiltiGame", "gold");
+                TrophyOverlayManager.ShowTrophy(10, "Monitoramento Ativo!", "Biblioteca Tilt Games", "gold");
             });
             menu.Items.Add("Sair completamente", null, delegate
             {
@@ -53,7 +54,7 @@ namespace LiquidVault
             });
 
             _trayIcon = new NotifyIcon();
-            _trayIcon.Text = "BibliotecaTiltiGame";
+            _trayIcon.Text = "Biblioteca Tilt Games";
             _trayIcon.Icon = Icon;
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.Visible = true;
@@ -62,6 +63,91 @@ namespace LiquidVault
                 ShowAndFocus();
                 if (_onOpenRequested != null) _onOpenRequested();
             };
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private const int WM_NCHITTEST = 0x0084;
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private const int HTCAPTION = 2;
+        private const int HTLEFT = 10;
+        private const int HTRIGHT = 11;
+        private const int HTTOP = 12;
+        private const int HTTOPLEFT = 13;
+        private const int HTTOPRIGHT = 14;
+        private const int HTBOTTOM = 15;
+        private const int HTBOTTOMLEFT = 16;
+        private const int HTBOTTOMRIGHT = 17;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= 0x00020000; // CS_DROPSHADOW
+                return cp;
+            }
+        }
+
+        public void BeginWindowDrag()
+        {
+            if (IsDisposed) return;
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+
+        public void MinimizeWindow()
+        {
+            if (IsDisposed) return;
+            WindowState = FormWindowState.Minimized;
+        }
+
+        public void ToggleMaximizeRestore()
+        {
+            if (IsDisposed) return;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            else
+            {
+                MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+
+        public void CloseWindow()
+        {
+            if (IsDisposed) return;
+            Close();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+            {
+                int x = (short)(m.LParam.ToInt64() & 0xFFFF);
+                int y = (short)((m.LParam.ToInt64() >> 16) & 0xFFFF);
+                Point pt = PointToClient(new Point(x, y));
+                const int grip = 6;
+                bool left = pt.X <= grip;
+                bool right = pt.X >= ClientSize.Width - grip;
+                bool top = pt.Y <= grip;
+                bool bottom = pt.Y >= ClientSize.Height - grip;
+                if (top && left) m.Result = (IntPtr)HTTOPLEFT;
+                else if (top && right) m.Result = (IntPtr)HTTOPRIGHT;
+                else if (bottom && left) m.Result = (IntPtr)HTBOTTOMLEFT;
+                else if (bottom && right) m.Result = (IntPtr)HTBOTTOMRIGHT;
+                else if (left) m.Result = (IntPtr)HTLEFT;
+                else if (right) m.Result = (IntPtr)HTRIGHT;
+                else if (top) m.Result = (IntPtr)HTTOP;
+                else if (bottom) m.Result = (IntPtr)HTBOTTOM;
+            }
         }
 
         public void ShowAndFocus()
@@ -85,7 +171,7 @@ namespace LiquidVault
                     _shownTrayHint = true;
                     try
                     {
-                        _trayIcon.ShowBalloonTip(3000, "BibliotecaTiltiGame", "Minimizado na bandeja! Continuo monitorando suas conquistas em segundo plano.", ToolTipIcon.Info);
+                        _trayIcon.ShowBalloonTip(3000, "Biblioteca Tilt Games", "Minimizado na bandeja! Continuo monitorando suas conquistas em segundo plano.", ToolTipIcon.Info);
                     }
                     catch { }
                 }

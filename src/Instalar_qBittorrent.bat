@@ -1,14 +1,28 @@
 @echo off
-title Instalar qBittorrent - Biblioteca Torrent Tilty
+chcp 65001 >nul
+title Instalar qBittorrent - Biblioteca Tilt Games
 echo ========================================================
-echo   Instalador automatico do qBittorrent
-echo   Necessario apenas para baixar arquivos .torrent
+echo   Instalador automatico do qBittorrent (Opcional)
+echo   Necessario apenas se escolher usar qBittorrent externo
+echo   (O Biblioteca Tilt Games ja possui motor interno aria2!)
 echo ========================================================
 echo.
 
 if exist "%ProgramFiles%\qBittorrent\qbittorrent.exe" (
     echo [OK] O qBittorrent ja esta instalado neste computador!
-    echo Voce ja pode abrir o "Biblioteca Torrent Tilty.exe".
+    echo Voce ja pode abrir o "BibliotecaTiltGames.exe".
+    pause
+    exit /b 0
+)
+if exist "%ProgramFiles(x86)%\qBittorrent\qbittorrent.exe" (
+    echo [OK] O qBittorrent ja esta instalado neste computador!
+    echo Voce ja pode abrir o "BibliotecaTiltGames.exe".
+    pause
+    exit /b 0
+)
+if exist "%LocalAppData%\Programs\qBittorrent\qbittorrent.exe" (
+    echo [OK] O qBittorrent ja esta instalado neste computador!
+    echo Voce ja pode abrir o "BibliotecaTiltGames.exe".
     pause
     exit /b 0
 )
@@ -21,7 +35,7 @@ if %errorlevel%==0 (
     if %errorlevel%==0 (
         echo.
         echo [OK] qBittorrent instalado com sucesso!
-        echo Agora abra o "Biblioteca Torrent Tilty.exe".
+        echo Agora abra o "BibliotecaTiltGames.exe".
         pause
         exit /b 0
     )

@@ -87,6 +87,19 @@ namespace LiquidVault
                                     {
                                         webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
                                         webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                                        webView.CoreWebView2.Settings.IsWebMessageEnabled = true;
+                                        webView.CoreWebView2.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs ev)
+                                        {
+                                            try
+                                            {
+                                                string msg = ev.TryGetWebMessageAsString();
+                                                if (msg == "win:drag") uiHost.BeginWindowDrag();
+                                                else if (msg == "win:min") uiHost.MinimizeWindow();
+                                                else if (msg == "win:max") uiHost.ToggleMaximizeRestore();
+                                                else if (msg == "win:close") uiHost.CloseWindow();
+                                            }
+                                            catch { }
+                                        };
                                         webView.CoreWebView2.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs ev)
                                         {
                                             ev.Handled = true;
@@ -123,7 +136,7 @@ namespace LiquidVault
                 uiHost,
                 "O componente WebView2 do Windows nao foi encontrado ou falhou ao iniciar:\n" + err +
                 "\n\nDeseja abrir no navegador padrao enquanto isso?",
-                "BibliotecaTiltiGame",
+                "Biblioteca Tilt Games",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning
             );

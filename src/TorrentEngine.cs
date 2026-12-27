@@ -204,6 +204,16 @@ namespace LiquidVault
                                 throw new Exception("Falha na extracao via 7-Zip (codigo " + p.ExitCode + ").");
                             }
                         }
+                        string consoleKey = EmulatorManager.DetectConsoleKey(item.Category, "");
+                        string promoted = CleanupAndPromoteScope(
+                            new List<string> { extractDir },
+                            new List<string>(),
+                            saveDir,
+                            consoleKey,
+                            item.Title
+                        );
+                        if (!string.IsNullOrEmpty(promoted)) item.OutputPath = promoted;
+
                         item.Progress = 100.0;
                         item.CompletedBytes = item.TotalBytes;
                         item.DownloadSpeed = 0;
@@ -271,6 +281,16 @@ namespace LiquidVault
                                 }
                             }
                         }
+                        string consoleKey = EmulatorManager.DetectConsoleKey(item.Category, "");
+                        string promoted = CleanupAndPromoteScope(
+                            new List<string> { extractDir },
+                            new List<string>(),
+                            saveDir,
+                            consoleKey,
+                            item.Title
+                        );
+                        if (!string.IsNullOrEmpty(promoted)) item.OutputPath = promoted;
+
                         item.Progress = 100.0;
                         item.CompletedBytes = item.TotalBytes;
                         item.DownloadSpeed = 0;
@@ -345,7 +365,7 @@ namespace LiquidVault
             Dictionary<string, object> options = new Dictionary<string, object>();
             options["dir"] = saveDir;
             options["seed-time"] = "0";
-            options["bt-save-metadata"] = "true";
+            options["bt-save-metadata"] = "false";
             options["allow-overwrite"] = "false";
             options["auto-file-renaming"] = "false";
 
@@ -486,7 +506,11 @@ namespace LiquidVault
                 Dictionary<string, object> res = resp["result"] as Dictionary<string, object>;
                 if (res == null) return;
 
-                item.Status = GetStr(res, "status", item.Status);
+                string ariaStatus = GetStr(res, "status", item.Status);
+                if (!item.PostProcessing)
+                {
+                    item.Status = ariaStatus;
+                }
                 long total = GetLong(res, "totalLength");
                 long done = GetLong(res, "completedLength");
                 if (total > 0) item.TotalBytes = total;
@@ -508,9 +532,32 @@ namespace LiquidVault
                 string dir = GetStr(res, "dir", item.SaveDir);
                 if (!string.IsNullOrEmpty(dir)) item.SaveDir = dir;
 
-                if (string.Equals(item.Status, "complete", StringComparison.OrdinalIgnoreCase) && !item.PostProcessed)
+                // Capture exact file paths belonging to this torrent for safe post-download cleanup
+                if (res.ContainsKey("files"))
+                {
+                    System.Collections.ArrayList fileArr = res["files"] as System.Collections.ArrayList;
+                    if (fileArr != null && fileArr.Count > 0)
+                    {
+                        List<string> dlPaths = new List<string>();
+                        foreach (object fObj in fileArr)
+                        {
+                            Dictionary<string, object> fDict = fObj as Dictionary<string, object>;
+                            if (fDict == null) continue;
+                            string fPath = GetStr(fDict, "path", "");
+                            if (!string.IsNullOrEmpty(fPath))
+                            {
+                                dlPaths.Add(fPath.Replace('/', '\\'));
+                            }
+                        }
+                        if (dlPaths.Count > 0) item.DownloadedFiles = dlPaths;
+                    }
+                }
+
+                if (string.Equals(ariaStatus, "complete", StringComparison.OrdinalIgnoreCase) && !item.PostProcessed)
                 {
                     item.PostProcessed = true;
+                    item.PostProcessing = true;
+                    item.Status = "extracting";
                     PostProcessCompletedTorrentAsync(item);
                 }
 
@@ -554,105 +601,539 @@ namespace LiquidVault
             catch { }
         }
 
+        /// <summary>
+        /// Public helper to extract archives, remove junk files, and promote playable ROMs
+        /// from an existing downloaded game folder into the clean category directory.
+        /// </summary>
+        public static string ProcessGameFolder(string scopeDir, string categoryRootDir, string consoleKey, string gameTitle)
+        {
+            if (string.IsNullOrEmpty(scopeDir) || !Directory.Exists(scopeDir)) return "";
+            string rootDir = Path.GetFullPath(string.IsNullOrEmpty(categoryRootDir) ? scopeDir : categoryRootDir).TrimEnd('\\');
+            string szExe = EmulatorManager.Find7ZipPath();
+            List<string> scopeDirs = new List<string> { Path.GetFullPath(scopeDir).TrimEnd('\\') };
+            List<string> scopeFiles = new List<string>();
+
+            ExtractArchivesInScope(scopeDirs, scopeFiles, rootDir, szExe);
+            return CleanupAndPromoteScope(scopeDirs, scopeFiles, rootDir, consoleKey, gameTitle);
+        }
+
+        /// <summary>
+        /// Extracts downloaded archives, removes torrent/junk files, and promotes playable ROMs/ISOs
+        /// into a clean category directory so the game is ready to launch immediately.
+        /// </summary>
         private void PostProcessCompletedTorrentAsync(DownloadItem item)
         {
-            if (item == null || string.IsNullOrEmpty(item.SaveDir)) return;
+            if (item == null || string.IsNullOrEmpty(item.SaveDir))
+            {
+                if (item != null)
+                {
+                    item.PostProcessing = false;
+                    item.Status = "complete";
+                }
+                return;
+            }
+
             string cat = (item.Category ?? "").Trim().ToLowerInvariant();
-            if (cat == "pc" || cat == "windows") return;
+            if (cat == "pc" || cat == "windows")
+            {
+                item.PostProcessing = false;
+                item.Status = "complete";
+                return;
+            }
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    string rootDir = item.SaveDir;
+                    string rootDir = Path.GetFullPath(item.SaveDir).TrimEnd('\\');
                     if (!Directory.Exists(rootDir)) return;
 
-                    // Target folder for this game (avoid cleaning the entire category root if torrent saved directly into it)
-                    string targetDir = rootDir;
-                    string[] archives = Directory.GetFiles(targetDir, "*.*", SearchOption.AllDirectories);
+                    string consoleKey = EmulatorManager.DetectConsoleKey(item.Category, "");
                     string szExe = EmulatorManager.Find7ZipPath();
 
-                    for (int i = 0; i < archives.Length; i++)
+                    // 1. Identify exact files and subfolders belonging to this torrent
+                    List<string> scopeDirs = new List<string>();
+                    List<string> scopeFiles = new List<string>();
+                    CollectTorrentScope(item, rootDir, scopeDirs, scopeFiles);
+
+                    // 2. Remove aria2 control/torrent metadata files belonging to this download
+                    DeleteAria2MetadataFiles(rootDir, scopeFiles);
+
+                    // 3. Extract any archives (.zip, .7z, .rar) in scope into an isolated folder
+                    ExtractArchivesInScope(scopeDirs, scopeFiles, rootDir, szExe);
+
+                    // 4. Clean junk files and promote playable ROM/ISO files cleanly to rootDir
+                    string promoted = CleanupAndPromoteScope(scopeDirs, scopeFiles, rootDir, consoleKey, item.Title);
+                    if (!string.IsNullOrEmpty(promoted))
                     {
-                        string arch = archives[i];
-                        string ext = (Path.GetExtension(arch) ?? "").ToLowerInvariant();
-                        string archDir = Path.GetDirectoryName(arch) ?? targetDir;
-                        if (ext == ".zip")
-                        {
-                            try
-                            {
-                                using (ZipArchive za = ZipFile.OpenRead(arch))
-                                {
-                                    foreach (ZipArchiveEntry entry in za.Entries)
-                                    {
-                                        if (string.IsNullOrEmpty(entry.Name)) continue;
-                                        string outP = Path.GetFullPath(Path.Combine(archDir, entry.FullName));
-                                        if (!outP.StartsWith(Path.GetFullPath(archDir), StringComparison.OrdinalIgnoreCase)) continue;
-                                        string pDir = Path.GetDirectoryName(outP);
-                                        if (!string.IsNullOrEmpty(pDir) && !Directory.Exists(pDir)) Directory.CreateDirectory(pDir);
-                                        entry.ExtractToFile(outP, true);
-                                    }
-                                }
-                                try { File.Delete(arch); } catch { }
-                            }
-                            catch { }
-                        }
-                        else if ((ext == ".7z" || ext == ".rar") && !string.IsNullOrEmpty(szExe) && File.Exists(szExe))
-                        {
-                            try
-                            {
-                                ProcessStartInfo psi = new ProcessStartInfo();
-                                psi.FileName = szExe;
-                                psi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", archDir, arch);
-                                psi.CreateNoWindow = true;
-                                psi.UseShellExecute = false;
-                                psi.WindowStyle = ProcessWindowStyle.Hidden;
-                                using (Process p = Process.Start(psi))
-                                {
-                                    if (p != null)
-                                    {
-                                        p.WaitForExit();
-                                        if (p.ExitCode == 0)
-                                        {
-                                            try { File.Delete(arch); } catch { }
-                                        }
-                                    }
-                                }
-                            }
-                            catch { }
-                        }
+                        item.OutputPath = promoted;
+                    }
+                }
+                catch { }
+                finally
+                {
+                    item.PostProcessing = false;
+                    item.Status = "complete";
+                }
+            });
+        }
+
+        private static void CollectTorrentScope(DownloadItem item, string rootDir, List<string> scopeDirs, List<string> scopeFiles)
+        {
+            HashSet<string> dirSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (item.DownloadedFiles != null && item.DownloadedFiles.Count > 0)
+            {
+                for (int i = 0; i < item.DownloadedFiles.Count; i++)
+                {
+                    string f = item.DownloadedFiles[i];
+                    if (string.IsNullOrEmpty(f)) continue;
+                    string full;
+                    try { full = Path.GetFullPath(f); } catch { continue; }
+                    if (!full.StartsWith(rootDir, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    if (File.Exists(full) && fileSet.Add(full))
+                    {
+                        scopeFiles.Add(full);
                     }
 
-                    // Remove unnecessary junk files (.txt, .nfo, .url, .html, .pad, imgs, metadata.json, etc.)
-                    string cleanTitleDir = Path.GetFileName(targetDir.TrimEnd('\\')) ?? "";
-                    if (!string.Equals(cleanTitleDir, item.Category, StringComparison.OrdinalIgnoreCase))
+                    // Record the top-level torrent subfolder under rootDir (never rootDir itself)
+                    string rel = full.Substring(rootDir.Length).TrimStart('\\');
+                    int slash = rel.IndexOf('\\');
+                    if (slash > 0)
                     {
-                        string[] junkDirs = new string[] { ".pad", "imgs" };
-                        for (int d = 0; d < junkDirs.Length; d++)
+                        string topSub = Path.Combine(rootDir, rel.Substring(0, slash));
+                        if (Directory.Exists(topSub) && dirSet.Add(topSub))
                         {
-                            string jd = Path.Combine(targetDir, junkDirs[d]);
-                            if (Directory.Exists(jd)) { try { Directory.Delete(jd, true); } catch { } }
+                            scopeDirs.Add(topSub);
                         }
+                    }
+                }
+                return;
+            }
 
-                        string[] junkExts = new string[] { ".txt", ".nfo", ".url", ".html", ".htm", ".pdf", ".md", ".sfv", ".md5", ".torrent", ".aria2", ".json" };
-                        string[] allFiles = Directory.GetFiles(targetDir, "*.*", SearchOption.AllDirectories);
-                        for (int i = 0; i < allFiles.Length; i++)
+            // Fallback when aria2 did not report individual files: match subfolder by game title
+            string sanitizedTitle = SanitizeFolderName(item.Title ?? "");
+            if (!string.IsNullOrEmpty(sanitizedTitle))
+            {
+                string titleDir = Path.Combine(rootDir, sanitizedTitle);
+                if (Directory.Exists(titleDir) && dirSet.Add(titleDir))
+                {
+                    scopeDirs.Add(titleDir);
+                }
+            }
+        }
+
+        private static void DeleteAria2MetadataFiles(string rootDir, List<string> scopeFiles)
+        {
+            for (int i = 0; i < scopeFiles.Count; i++)
+            {
+                string ariaCtrl = scopeFiles[i] + ".aria2";
+                if (File.Exists(ariaCtrl)) { try { File.Delete(ariaCtrl); } catch { } }
+            }
+            try
+            {
+                string[] rootControlFiles = Directory.GetFiles(rootDir, "*.aria2", SearchOption.TopDirectoryOnly);
+                for (int i = 0; i < rootControlFiles.Length; i++)
+                {
+                    // Remove orphaned .aria2 files whose target file no longer exists or is complete
+                    string target = rootControlFiles[i].Substring(0, rootControlFiles[i].Length - 6);
+                    if (!File.Exists(target) && !Directory.Exists(target))
+                    {
+                        try { File.Delete(rootControlFiles[i]); } catch { }
+                    }
+                }
+                // Remove any aria2 metadata .torrent dumps inside the downloads category folder
+                string[] torrentDumps = Directory.GetFiles(rootDir, "*.torrent", SearchOption.TopDirectoryOnly);
+                for (int i = 0; i < torrentDumps.Length; i++)
+                {
+                    try { File.Delete(torrentDumps[i]); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        private static void ExtractArchivesInScope(List<string> scopeDirs, List<string> scopeFiles, string rootDir, string szExe)
+        {
+            List<string> archives = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < scopeFiles.Count; i++)
+            {
+                string f = scopeFiles[i];
+                if (File.Exists(f) && IsArchiveExtension(Path.GetExtension(f)) && seen.Add(f))
+                {
+                    archives.Add(f);
+                }
+            }
+            for (int d = 0; d < scopeDirs.Count; d++)
+            {
+                if (!Directory.Exists(scopeDirs[d])) continue;
+                try
+                {
+                    string[] dirFiles = Directory.GetFiles(scopeDirs[d], "*.*", SearchOption.AllDirectories);
+                    for (int i = 0; i < dirFiles.Length; i++)
+                    {
+                        if (IsArchiveExtension(Path.GetExtension(dirFiles[i])) && seen.Add(dirFiles[i]))
                         {
-                            string f = allFiles[i];
-                            string ext = (Path.GetExtension(f) ?? "").ToLowerInvariant();
-                            for (int j = 0; j < junkExts.Length; j++)
-                            {
-                                if (ext == junkExts[j])
-                                {
-                                    try { File.Delete(f); } catch { }
-                                    break;
-                                }
-                            }
+                            archives.Add(dirFiles[i]);
                         }
                     }
                 }
                 catch { }
-            });
+            }
+
+            for (int i = 0; i < archives.Count; i++)
+            {
+                string arch = archives[i];
+                if (!File.Exists(arch)) continue;
+
+                string archParent = Path.GetFullPath(Path.GetDirectoryName(arch) ?? rootDir).TrimEnd('\\');
+                // If the archive sits directly in rootDir, extract into an isolated staging subfolder
+                // so junk inside the archive never pollutes other games in rootDir.
+                bool inRoot = string.Equals(archParent, rootDir, StringComparison.OrdinalIgnoreCase);
+                string extractTo = inRoot
+                    ? Path.Combine(rootDir, "_tilty_extract_" + Guid.NewGuid().ToString("N").Substring(0, 8))
+                    : archParent;
+
+                if (!Directory.Exists(extractTo)) Directory.CreateDirectory(extractTo);
+
+                if (ExtractSingleArchive(arch, extractTo, szExe))
+                {
+                    try { File.Delete(arch); } catch { }
+                    if (inRoot && !scopeDirs.Contains(extractTo))
+                    {
+                        scopeDirs.Add(extractTo);
+                    }
+                }
+                else if (inRoot && Directory.Exists(extractTo) && Directory.GetFiles(extractTo, "*", SearchOption.AllDirectories).Length == 0)
+                {
+                    try { Directory.Delete(extractTo, true); } catch { }
+                }
+            }
+        }
+
+        private static bool ExtractSingleArchive(string archivePath, string destDir, string szExe)
+        {
+            string ext = (Path.GetExtension(archivePath) ?? "").ToLowerInvariant();
+            if (ext == ".zip")
+            {
+                try
+                {
+                    string destFull = Path.GetFullPath(destDir);
+                    using (ZipArchive za = ZipFile.OpenRead(archivePath))
+                    {
+                        foreach (ZipArchiveEntry entry in za.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            string outP = Path.GetFullPath(Path.Combine(destFull, entry.FullName));
+                            if (!outP.StartsWith(destFull, StringComparison.OrdinalIgnoreCase)) continue;
+                            string pDir = Path.GetDirectoryName(outP);
+                            if (!string.IsNullOrEmpty(pDir) && !Directory.Exists(pDir)) Directory.CreateDirectory(pDir);
+                            entry.ExtractToFile(outP, true);
+                        }
+                    }
+                    return true;
+                }
+                catch { return false; }
+            }
+
+            if ((ext == ".7z" || ext == ".rar") && !string.IsNullOrEmpty(szExe) && File.Exists(szExe))
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = szExe;
+                    psi.Arguments = string.Format("x -y -o\"{0}\" \"{1}\"", destDir, archivePath);
+                    psi.CreateNoWindow = true;
+                    psi.UseShellExecute = false;
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    using (Process p = Process.Start(psi))
+                    {
+                        if (p == null) return false;
+                        p.WaitForExit();
+                        return p.ExitCode == 0;
+                    }
+                }
+                catch { return false; }
+            }
+
+            return false;
+        }
+
+        private static string CleanupAndPromoteScope(
+            List<string> scopeDirs,
+            List<string> scopeFiles,
+            string rootDir,
+            string consoleKey,
+            string gameTitle)
+        {
+            bool preserveFolderStructure =
+                consoleKey == "pc" || consoleKey == "ps3" || consoleKey == "xbox360" || consoleKey == "switch";
+
+            // Delete obvious torrent metadata/junk files first
+            DeleteJunkInScope(scopeDirs, scopeFiles, preserveFolderStructure);
+
+            if (preserveFolderStructure)
+            {
+                PruneEmptyDirs(scopeDirs);
+                return "";
+            }
+
+            // Collect all playable ROM/disc files inside the torrent's scope
+            List<string> playableFiles = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < scopeFiles.Count; i++)
+            {
+                string f = scopeFiles[i];
+                if (File.Exists(f) && IsPlayableConsoleRomExtension(Path.GetExtension(f)) && seen.Add(f))
+                {
+                    playableFiles.Add(f);
+                }
+            }
+            for (int d = 0; d < scopeDirs.Count; d++)
+            {
+                if (!Directory.Exists(scopeDirs[d])) continue;
+                try
+                {
+                    string[] files = Directory.GetFiles(scopeDirs[d], "*.*", SearchOption.AllDirectories);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        if (IsPlayableConsoleRomExtension(Path.GetExtension(files[i])) && seen.Add(files[i]))
+                        {
+                            playableFiles.Add(files[i]);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // Keep .cue + .bin pairs together in a clean game folder instead of flattening them loosely
+            bool hasCue = false;
+            for (int i = 0; i < playableFiles.Count; i++)
+            {
+                if (string.Equals(Path.GetExtension(playableFiles[i]), ".cue", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasCue = true;
+                    break;
+                }
+            }
+
+            string promotedTarget = "";
+            if (hasCue)
+            {
+                string cleanDir = Path.Combine(rootDir, SanitizeFolderName(string.IsNullOrEmpty(gameTitle) ? "Game" : gameTitle));
+                if (!Directory.Exists(cleanDir)) Directory.CreateDirectory(cleanDir);
+                for (int i = 0; i < playableFiles.Count; i++)
+                {
+                    string ext = (Path.GetExtension(playableFiles[i]) ?? "").ToLowerInvariant();
+                    if (ext == ".cue" || ext == ".bin" || ext == ".img" || ext == ".iso" || ext == ".chd")
+                    {
+                        string moved = MoveFileUnique(playableFiles[i], cleanDir);
+                        if (ext == ".cue" || string.IsNullOrEmpty(promotedTarget)) promotedTarget = moved;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < playableFiles.Count; i++)
+                {
+                    string moved = MoveFileUnique(playableFiles[i], rootDir);
+                    if (string.IsNullOrEmpty(promotedTarget)) promotedTarget = moved;
+                }
+            }
+
+            // Remove any leftover non-playable files and empty subfolders in scopeDirs (never rootDir itself)
+            for (int d = 0; d < scopeDirs.Count; d++)
+            {
+                string dir = scopeDirs[d];
+                if (!Directory.Exists(dir)) continue;
+                if (string.Equals(Path.GetFullPath(dir).TrimEnd('\\'), rootDir, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    string[] leftovers = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories);
+                    for (int i = 0; i < leftovers.Length; i++)
+                    {
+                        if (!IsPlayableConsoleRomExtension(Path.GetExtension(leftovers[i])))
+                        {
+                            try { File.Delete(leftovers[i]); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            PruneEmptyDirs(scopeDirs);
+
+            return promotedTarget;
+        }
+
+        private static void DeleteJunkInScope(List<string> scopeDirs, List<string> scopeFiles, bool minimalOnly)
+        {
+            for (int i = 0; i < scopeFiles.Count; i++)
+            {
+                string f = scopeFiles[i];
+                if (File.Exists(f) && IsJunkDownloadFile(f, minimalOnly))
+                {
+                    try { File.Delete(f); } catch { }
+                }
+            }
+
+            string[] junkDirNames = new string[] { ".pad", "imgs", "screens", "screenshots" };
+            for (int d = 0; d < scopeDirs.Count; d++)
+            {
+                string dir = scopeDirs[d];
+                if (!Directory.Exists(dir)) continue;
+
+                if (!minimalOnly)
+                {
+                    for (int j = 0; j < junkDirNames.Length; j++)
+                    {
+                        string jd = Path.Combine(dir, junkDirNames[j]);
+                        if (Directory.Exists(jd)) { try { Directory.Delete(jd, true); } catch { } }
+                    }
+                }
+
+                try
+                {
+                    string[] files = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        if (IsJunkDownloadFile(files[i], minimalOnly))
+                        {
+                            try { File.Delete(files[i]); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static void PruneEmptyDirs(List<string> scopeDirs)
+        {
+            for (int d = 0; d < scopeDirs.Count; d++)
+            {
+                string dir = scopeDirs[d];
+                if (!Directory.Exists(dir)) continue;
+                try
+                {
+                    string[] subs = Directory.GetDirectories(dir, "*", SearchOption.AllDirectories);
+                    Array.Sort(subs, delegate(string a, string b) { return b.Length.CompareTo(a.Length); });
+                    for (int s = 0; s < subs.Length; s++)
+                    {
+                        if (Directory.GetFiles(subs[s]).Length == 0 && Directory.GetDirectories(subs[s]).Length == 0)
+                        {
+                            try { Directory.Delete(subs[s], false); } catch { }
+                        }
+                    }
+                    if (Directory.GetFiles(dir).Length == 0 && Directory.GetDirectories(dir).Length == 0)
+                    {
+                        try { Directory.Delete(dir, false); } catch { }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static string MoveFileUnique(string sourceFile, string targetDir)
+        {
+            if (string.IsNullOrEmpty(sourceFile) || !File.Exists(sourceFile)) return "";
+            string srcFull = Path.GetFullPath(sourceFile);
+            string destFull = Path.GetFullPath(Path.Combine(targetDir, Path.GetFileName(sourceFile)));
+            if (string.Equals(srcFull, destFull, StringComparison.OrdinalIgnoreCase)) return destFull;
+
+            if (File.Exists(destFull))
+            {
+                string stem = Path.GetFileNameWithoutExtension(sourceFile);
+                string ext = Path.GetExtension(sourceFile);
+                int idx = 2;
+                while (File.Exists(destFull))
+                {
+                    destFull = Path.GetFullPath(Path.Combine(targetDir, string.Format("{0} ({1}){2}", stem, idx, ext)));
+                    idx++;
+                }
+            }
+
+            try
+            {
+                File.Move(srcFull, destFull);
+                return destFull;
+            }
+            catch
+            {
+                return srcFull;
+            }
+        }
+
+        private static bool IsArchiveExtension(string ext)
+        {
+            string e = (ext ?? "").ToLowerInvariant();
+            return e == ".zip" || e == ".7z" || e == ".rar";
+        }
+
+        private static bool IsPlayableConsoleRomExtension(string ext)
+        {
+            switch ((ext ?? "").ToLowerInvariant())
+            {
+                case ".iso":
+                case ".rvz":
+                case ".gcm":
+                case ".ciso":
+                case ".gcz":
+                case ".wbfs":
+                case ".chd":
+                case ".cue":
+                case ".bin":
+                case ".img":
+                case ".cso":
+                case ".pbp":
+                case ".nsp":
+                case ".xci":
+                case ".nsz":
+                case ".xcz":
+                case ".xex":
+                case ".3ds":
+                case ".cia":
+                case ".cci":
+                case ".nds":
+                case ".z64":
+                case ".n64":
+                case ".v64":
+                case ".sfc":
+                case ".smc":
+                case ".nes":
+                case ".gba":
+                case ".gb":
+                case ".gbc":
+                case ".gen":
+                case ".md":
+                case ".smd":
+                case ".sms":
+                case ".gg":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsJunkDownloadFile(string path, bool minimalOnly)
+        {
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            if (ext == ".txt" || ext == ".nfo" || ext == ".url" || ext == ".html" || ext == ".htm" ||
+                ext == ".sfv" || ext == ".md5" || ext == ".sha1" || ext == ".torrent" || ext == ".aria2")
+            {
+                return true;
+            }
+            if (minimalOnly) return false;
+
+            if (ext == ".pdf" || ext == ".md" || ext == ".json" || ext == ".jpg" || ext == ".jpeg" ||
+                ext == ".png" || ext == ".webp" || ext == ".bmp" || ext == ".exe" || ext == ".bat" || ext == ".cmd")
+            {
+                return true;
+            }
+            string name = (Path.GetFileName(path) ?? "").ToLowerInvariant();
+            return name == "thumbs.db" || name == ".ds_store";
         }
 
         public bool PauseDownload(string id)

@@ -51,6 +51,7 @@ namespace LiquidVault
         private FileSystemWatcher _watcher;
         private System.Threading.Timer _watchDebounce;
         private int _libraryVersion = 1;
+        private volatile bool _initialScanDone = false;
         private readonly object _nszJobLock = new object();
         private volatile bool _nszRunning;
         private string _nszGameId = "";
@@ -94,6 +95,10 @@ namespace LiquidVault
                     StartAutoCoverFetchInBackground();
                 }
                 catch { }
+                finally
+                {
+                    _initialScanDone = true;
+                }
             });
             initScan.IsBackground = true;
             initScan.Start();
@@ -357,7 +362,25 @@ namespace LiquidVault
                     ServeEmbedded(stream, "LiquidVault.ui.icon.png", "image/png");
                     return;
                 }
+                if (path.StartsWith("/console-icons/", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    string iconFile = Path.GetFileName(path);
+                    if (!string.IsNullOrEmpty(iconFile) && iconFile.IndexOf("..") < 0)
+                    {
+                        ServeEmbedded(stream, "LiquidVault.ui.console_icons." + iconFile, "image/png");
+                        return;
+                    }
+                }
 
+                if (path == "/api/boot-status" && method == "GET")
+                {
+                    WriteJson(stream, 200, new Dictionary<string, object>
+                    {
+                        { "initialScanDone", _initialScanDone },
+                        { "libraryVersion", _libraryVersion }
+                    });
+                    return;
+                }
                 if (path == "/api/state" && method == "GET")
                 {
                     ServeState(stream);
@@ -688,7 +711,7 @@ namespace LiquidVault
                 }
                 if (path == "/api/trophies/test-toast" && method == "POST")
                 {
-                    TrophyOverlayManager.ShowTrophy(10, "Conquista Desbloqueada!", "BibliotecaTiltiGame", "gold");
+                    TrophyOverlayManager.ShowTrophy(10, "Conquista Desbloqueada!", "Biblioteca Tilt Games", "gold");
                     WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true } });
                     return;
                 }
@@ -786,6 +809,7 @@ namespace LiquidVault
             payload["diskFreeBytes"] = freeBytes;
             payload["diskFreeFormatted"] = freeFmt;
             payload["libraryVersion"] = _libraryVersion;
+            payload["initialScanDone"] = _initialScanDone;
             payload["fetchingCovers"] = _fetchingCovers;
             payload["fetchDone"] = _fetchDone;
             payload["fetchTotal"] = _fetchTotal;
@@ -1811,14 +1835,12 @@ namespace LiquidVault
                     {
                         found = FindPlayableFileInPath(dl.OutputPath);
                         if (!string.IsNullOrEmpty(found)) return found;
-                        found = FindPlayableFileInPath(dl.SaveDir);
-                        if (!string.IsNullOrEmpty(found)) return found;
                     }
                 }
             }
             catch { }
 
-            // 3. Fallback: scan DownloadsFolder\<Category>\ directly by normalized title
+            // 3. Fallback: scan DownloadsFolder\<Category>\ directly (both promoted files and subfolders)
             try
             {
                 string dlBase = !string.IsNullOrEmpty(_settings.DownloadsFolder)
@@ -1827,13 +1849,36 @@ namespace LiquidVault
                 string catDir = Path.Combine(dlBase, string.IsNullOrEmpty(game.Category) ? "Geral" : game.Category);
                 if (Directory.Exists(catDir))
                 {
+                    string targetKey = NormalizeMatchKey(game.Title);
+                    string consoleKey = EmulatorManager.DetectConsoleKey(game.Category, game.FileFormat);
+
+                    // 3a. Check promoted playable files directly inside catDir
+                    string[] topFiles = Directory.GetFiles(catDir, "*.*", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < topFiles.Length; i++)
+                    {
+                        string fnKey = NormalizeMatchKey(Path.GetFileNameWithoutExtension(topFiles[i]));
+                        if (!string.IsNullOrEmpty(targetKey) && !string.IsNullOrEmpty(fnKey) &&
+                            (fnKey.Contains(targetKey) || targetKey.Contains(fnKey)))
+                        {
+                            found = FindPlayableFileInPath(topFiles[i]);
+                            if (!string.IsNullOrEmpty(found)) return found;
+                        }
+                    }
+
+                    // 3b. Check matching subfolders inside catDir (auto-extracting if still .zip/.7z/.rar)
                     string[] subDirs = Directory.GetDirectories(catDir);
-                    string cleanTitle = (game.Title ?? "").ToLowerInvariant();
                     for (int i = 0; i < subDirs.Length; i++)
                     {
-                        string dn = Path.GetFileName(subDirs[i]).ToLowerInvariant();
-                        if (dn.Contains(cleanTitle) || cleanTitle.Contains(dn))
+                        string dnKey = NormalizeMatchKey(Path.GetFileName(subDirs[i]));
+                        if (!string.IsNullOrEmpty(targetKey) && !string.IsNullOrEmpty(dnKey) &&
+                            (dnKey.Contains(targetKey) || targetKey.Contains(dnKey)))
                         {
+                            found = FindPlayableFileInPath(subDirs[i]);
+                            if (!string.IsNullOrEmpty(found)) return found;
+
+                            // Subfolder exists but still has unextracted archives: extract & clean on the fly
+                            string promoted = TorrentEngine.ProcessGameFolder(subDirs[i], catDir, consoleKey, game.Title);
+                            if (!string.IsNullOrEmpty(promoted) && File.Exists(promoted)) return promoted;
                             found = FindPlayableFileInPath(subDirs[i]);
                             if (!string.IsNullOrEmpty(found)) return found;
                         }
@@ -1850,6 +1895,29 @@ namespace LiquidVault
                 return game.TorrentPath;
             }
             return "";
+        }
+
+        private static string NormalizeMatchKey(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string clean = NameCleaner.CleanTitle(raw).ToLowerInvariant();
+            StringBuilder sb = new StringBuilder(clean.Length);
+            bool prevSpace = false;
+            for (int i = 0; i < clean.Length; i++)
+            {
+                char ch = clean[i];
+                if (char.IsLetterOrDigit(ch))
+                {
+                    sb.Append(ch);
+                    prevSpace = false;
+                }
+                else if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            return sb.ToString().Trim();
         }
 
         private static string FindPlayableFileInPath(string targetPath)
@@ -1897,6 +1965,7 @@ namespace LiquidVault
                         ext == ".z64" || ext == ".n64" || ext == ".v64" || ext == ".nds" || ext == ".gen" || ext == ".md" ||
                         ext == ".smd" || ext == ".sms" || ext == ".gg" || ext == ".cue" || ext == ".chd" ||
                         ext == ".cso" || ext == ".pbp" || ext == ".rvz" || ext == ".wbfs" ||
+                        ext == ".gcm" || ext == ".ciso" || ext == ".gcz" ||
                         ext == ".3ds" || ext == ".cia" || ext == ".cci")
                     {
                         return f;
@@ -2131,6 +2200,7 @@ namespace LiquidVault
                     }
                 }
 
+                EmulatorManager.SyncSwitchSupportToEmulator(emuPath, _settings);
                 NszConverter.SyncSwitchKeys(emuPath);
                 EmulatorManager.EnsureSwitchGameDirInQtConfig(emuPath, Directory.Exists(catRoot) ? catRoot : gameFolder);
             }
@@ -2278,6 +2348,29 @@ namespace LiquidVault
             });
         }
 
+        private void SyncPs1BiosFile(string sourceFile)
+        {
+            if (string.IsNullOrEmpty(sourceFile) || !File.Exists(sourceFile)) return;
+            string fileName = Path.GetFileName(sourceFile);
+            try
+            {
+                string docPs1 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DuckStation", "bios");
+                Directory.CreateDirectory(docPs1);
+                File.Copy(sourceFile, Path.Combine(docPs1, fileName), true);
+            }
+            catch { }
+            try
+            {
+                string raBios = EmulatorManager.GetSupportFolder("retroarch", _settings);
+                if (!string.IsNullOrEmpty(raBios))
+                {
+                    Directory.CreateDirectory(raBios);
+                    File.Copy(sourceFile, Path.Combine(raBios, fileName), true);
+                }
+            }
+            catch { }
+        }
+
         private void ImportEmulatorSupportEndpoint(SimpleHttpRequest req, NetworkStream stream)
         {
             Dictionary<string, object> body = ReadJsonBody(req);
@@ -2313,6 +2406,10 @@ namespace LiquidVault
                     string dest = Path.Combine(targetDir, Path.GetFileName(f));
                     File.Copy(f, dest, true);
                     copied++;
+                    if (key == "ps1")
+                    {
+                        SyncPs1BiosFile(f);
+                    }
                     if (key == "ps2")
                     {
                         try
@@ -2338,6 +2435,11 @@ namespace LiquidVault
                 if (key == "ps2")
                 {
                     EmulatorManager.ConfigurePs2BiosIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios"), _settings);
+                }
+                if (key == "switch_keys" || key == "switch" || key == "switch_fw")
+                {
+                    string swExe = EmulatorManager.ResolveEmulatorForGame(new GameItem { Category = "Nintendo Switch", FileFormat = "NSP" }, _settings);
+                    EmulatorManager.SyncSwitchSupportToEmulator(swExe, _settings);
                 }
                 WriteJson(stream, 200, new Dictionary<string, object>
                 {
@@ -2367,6 +2469,10 @@ namespace LiquidVault
             string destFile = Path.Combine(targetDir, Path.GetFileName(selected));
             File.Copy(selected, destFile, true);
 
+            if (key == "ps1")
+            {
+                SyncPs1BiosFile(selected);
+            }
             if (key == "ps2")
             {
                 try
@@ -2393,68 +2499,11 @@ namespace LiquidVault
                 EmulatorManager.ConfigurePs2BiosIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PCSX2", "bios"), _settings);
             }
 
-            // Also copy Switch keys into Eglantine / yuzu / eden / .switch folders
-            if ((key == "switch_keys" || key == "switch") && selected.EndsWith(".keys", StringComparison.OrdinalIgnoreCase))
+            // Sync Switch keys & firmware across all Switch emulators (AppData + portable user/)
+            if (key == "switch_keys" || key == "switch" || key == "switch_fw")
             {
-                string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                List<string> extraDirs = new List<string>
-                {
-                    Path.Combine(userProf, ".switch"),
-                    Path.Combine(appData, "eglantine", "keys"),
-                    Path.Combine(appData, "yuzu", "keys"),
-                    Path.Combine(appData, "eden", "keys")
-                };
                 string swExe = EmulatorManager.ResolveEmulatorForGame(new GameItem { Category = "Nintendo Switch", FileFormat = "NSP" }, _settings);
-                if (!string.IsNullOrEmpty(swExe))
-                {
-                    string swDir = Path.GetDirectoryName(swExe) ?? "";
-                    if (!string.IsNullOrEmpty(swDir)) extraDirs.Add(Path.Combine(swDir, "user", "keys"));
-                }
-                for (int i = 0; i < extraDirs.Count; i++)
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(extraDirs[i]);
-                        File.Copy(selected, Path.Combine(extraDirs[i], Path.GetFileName(selected)), true);
-                    }
-                    catch { }
-                }
-            }
-
-            // Extract Switch Firmware (.zip) directly into Eglantine / yuzu / eden nand\system\Contents\registered
-            if (key == "switch_fw" && selected.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                List<string> nandDirs = new List<string>
-                {
-                    Path.Combine(appData, "eglantine", "nand", "system", "Contents", "registered"),
-                    Path.Combine(appData, "yuzu", "nand", "system", "Contents", "registered"),
-                    Path.Combine(appData, "eden", "nand", "system", "Contents", "registered")
-                };
-                string swExe = EmulatorManager.ResolveEmulatorForGame(new GameItem { Category = "Nintendo Switch", FileFormat = "NSP" }, _settings);
-                if (!string.IsNullOrEmpty(swExe))
-                {
-                    string swDir = Path.GetDirectoryName(swExe) ?? "";
-                    if (!string.IsNullOrEmpty(swDir)) nandDirs.Add(Path.Combine(swDir, "user", "nand", "system", "Contents", "registered"));
-                }
-                for (int n = 0; n < nandDirs.Count; n++)
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(nandDirs[n]);
-                        using (ZipArchive arch = ZipFile.OpenRead(selected))
-                        {
-                            foreach (ZipArchiveEntry entry in arch.Entries)
-                            {
-                                if (string.IsNullOrEmpty(entry.Name)) continue;
-                                string outF = Path.Combine(nandDirs[n], entry.Name);
-                                entry.ExtractToFile(outF, true);
-                            }
-                        }
-                    }
-                    catch { }
-                }
+                EmulatorManager.SyncSwitchSupportToEmulator(swExe, _settings);
             }
 
             WriteJson(stream, 200, new Dictionary<string, object>
@@ -2499,6 +2548,10 @@ namespace LiquidVault
             if (_settings.EmulatorPaths == null) _settings.EmulatorPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             _settings.EmulatorPaths[consoleKey] = selected;
             SettingsStore.Save(_settings);
+            if (string.Equals(consoleKey, "switch", StringComparison.OrdinalIgnoreCase))
+            {
+                EmulatorManager.SyncSwitchSupportToEmulator(selected, _settings);
+            }
             ServeState(stream);
         }
 

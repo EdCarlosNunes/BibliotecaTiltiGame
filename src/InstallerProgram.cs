@@ -43,11 +43,11 @@ namespace TiltyInstaller
             string localPrograms = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Programs",
-                "BibliotecaTiltiGame"
+                "Biblioteca Tilt Games"
             );
             _defaultInstallDir = localPrograms;
 
-            Text = "Instalador — BibliotecaTiltiGame";
+            Text = "Instalador — Biblioteca Tilt Games";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = true;
@@ -97,7 +97,7 @@ namespace TiltyInstaller
 
             Label title = new Label
             {
-                Text = "BibliotecaTiltiGame",
+                Text = "Biblioteca Tilt Games",
                 Font = new Font("Segoe UI", 16f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(88, 20),
@@ -126,7 +126,7 @@ namespace TiltyInstaller
             // Body
             Label desc = new Label
             {
-                Text = "Este assistente vai instalar o BibliotecaTiltiGame no seu computador.\n" +
+                Text = "Este assistente vai instalar o Biblioteca Tilt Games no seu computador.\n" +
                        "Após abrir, você poderá baixar emuladores (RetroArch, RPCS3, Xenia, PCSX2,\n" +
                        "DuckStation, PPSSPP), motor aria2, 7-Zip e jogos direto pelo app.",
                 ForeColor = Color.FromArgb(215, 222, 238),
@@ -174,7 +174,7 @@ namespace TiltyInstaller
                     fbd.SelectedPath = _pathBox.Text;
                     if (fbd.ShowDialog(this) == DialogResult.OK)
                     {
-                        _pathBox.Text = Path.Combine(fbd.SelectedPath, "BibliotecaTiltiGame");
+                        _pathBox.Text = Path.Combine(fbd.SelectedPath, "Biblioteca Tilt Games");
                     }
                 }
             };
@@ -202,7 +202,7 @@ namespace TiltyInstaller
 
             _chkLaunchAfter = new CheckBox
             {
-                Text = "Abrir BibliotecaTiltiGame ao concluir a instalação",
+                Text = "Abrir Biblioteca Tilt Games ao concluir a instalação",
                 Checked = true,
                 Location = new Point(24, 300),
                 AutoSize = true,
@@ -290,7 +290,7 @@ namespace TiltyInstaller
                     SetStatus("Preparando pasta de instalação...", 10);
                     if (!Directory.Exists(installDir)) Directory.CreateDirectory(installDir);
 
-                    SetStatus("Extraindo arquivos do BibliotecaTiltiGame...", 25);
+                    SetStatus("Extraindo arquivos do Biblioteca Tilt Games...", 25);
                     string tempZip = Path.Combine(Path.GetTempPath(), "tilty_payload_" + Guid.NewGuid().ToString("N") + ".zip");
                     try
                     {
@@ -329,7 +329,7 @@ namespace TiltyInstaller
                         try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
                     }
 
-                    string exePath = Path.Combine(installDir, "BibliotecaTiltiGame.exe");
+                    string exePath = Path.Combine(installDir, "BibliotecaTiltGames.exe");
 
                     // Auto-extract emulators.7z (next to Setup.exe or inside installDir) into <installDir>\emulators
                     string sideEmu7z = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "emulators.7z");
@@ -480,13 +480,13 @@ namespace TiltyInstaller
                     SetStatus("Criando atalhos...", 88);
                     if (createDesktop)
                     {
-                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "BibliotecaTiltiGame.lnk");
-                        CreateShortcut(lnk, exePath, installDir, "BibliotecaTiltiGame");
+                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Biblioteca Tilt Games.lnk");
+                        CreateShortcut(lnk, exePath, installDir, "Biblioteca Tilt Games");
                     }
                     if (createStartMenu)
                     {
-                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BibliotecaTiltiGame.lnk");
-                        CreateShortcut(lnk, exePath, installDir, "BibliotecaTiltiGame");
+                        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Biblioteca Tilt Games.lnk");
+                        CreateShortcut(lnk, exePath, installDir, "Biblioteca Tilt Games");
                     }
 
                     SetStatus("Registrando em Aplicativos Instalados...", 95);
@@ -730,10 +730,10 @@ namespace TiltyInstaller
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\BibliotecaTiltiGame"))
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Biblioteca Tilt Games"))
                 {
                     if (key == null) return;
-                    key.SetValue("DisplayName", "BibliotecaTiltiGame");
+                    key.SetValue("DisplayName", "Biblioteca Tilt Games");
                     key.SetValue("DisplayVersion", "2.0.0.0");
                     key.SetValue("Publisher", "EdCarlosNunes");
                     key.SetValue("InstallLocation", installDir);

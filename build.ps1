@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $src = Join-Path $root "src"
 $dist = Join-Path $root "dist"
-$bundleDir = Join-Path $dist "BibliotecaTiltiGame"
+$bundleDir = Join-Path $dist "Biblioteca Tilt Games"
 
 if (!(Test-Path $dist)) {
     New-Item -ItemType Directory -Path $dist | Out-Null
@@ -17,7 +17,7 @@ if (!$csc) {
     throw "csc.exe nao encontrado em C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 }
 
-$outExe = Join-Path $bundleDir "BibliotecaTiltiGame.exe"
+$outExe = Join-Path $bundleDir "BibliotecaTiltGames.exe"
 $icoPath = Join-Path $src "app.ico"
 
 $csFiles = @(
@@ -47,6 +47,14 @@ $resStyles = (Join-Path $src "ui\styles.css") + ",LiquidVault.ui.styles.css"
 $resShells = (Join-Path $src "ui\shells.js") + ",LiquidVault.ui.shells.js"
 $resApp = (Join-Path $src "ui\app.js") + ",LiquidVault.ui.app.js"
 $resIcon = (Join-Path $src "ui\icon.png") + ",LiquidVault.ui.icon.png"
+
+$consoleIconResources = @()
+$consoleIconsDir = Join-Path $src "ui\console_icons"
+if (Test-Path $consoleIconsDir) {
+    Get-ChildItem $consoleIconsDir -Filter "*.png" | ForEach-Object {
+        $consoleIconResources += "/resource:$($_.FullName),LiquidVault.ui.console_icons.$($_.Name)"
+    }
+}
 
 $wvLib = Join-Path $root "deps\webview2\lib\net462"
 $wvCoreDll = Join-Path $wvLib "Microsoft.Web.WebView2.Core.dll"
@@ -78,6 +86,7 @@ $manifestPath = Join-Path $src "app.manifest"
     "/resource:$resShells" `
     "/resource:$resApp" `
     "/resource:$resIcon" `
+    $consoleIconResources `
     $csFiles
 
 if ($LASTEXITCODE -ne 0) {
@@ -105,12 +114,12 @@ if (Test-Path $bundledBinSrc) {
 }
 
 $stageDir = Join-Path $dist "_stage_zip"
-$stageInner = Join-Path $stageDir "BibliotecaTiltiGame"
+$stageInner = Join-Path $stageDir "Biblioteca Tilt Games"
 if (Test-Path $stageDir) {
     Remove-Item $stageDir -Recurse -Force
 }
 New-Item -ItemType Directory -Path $stageInner | Out-Null
-Copy-Item $outExe (Join-Path $stageInner "BibliotecaTiltiGame.exe") -Force
+Copy-Item $outExe (Join-Path $stageInner "BibliotecaTiltGames.exe") -Force
 Copy-Item $wvCoreDll (Join-Path $stageInner "Microsoft.Web.WebView2.Core.dll") -Force
 Copy-Item $wvWinFormsDll (Join-Path $stageInner "Microsoft.Web.WebView2.WinForms.dll") -Force
 Copy-Item $wvLoaderDll (Join-Path $stageInner "WebView2Loader.dll") -Force
@@ -130,14 +139,14 @@ if (Test-Path $bundledBinSrc) {
     }
 }
 
-$zipPath = Join-Path $dist "BibliotecaTiltiGame.zip"
+$zipPath = Join-Path $dist "BibliotecaTiltGames.zip"
 if (Test-Path $zipPath) {
     Remove-Item $zipPath -Force
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
-# Build standalone Windows Installer Setup_BibliotecaTiltiGame.exe
+# Build standalone Windows Installer Setup_BibliotecaTiltGames.exe
 $payloadZip = Join-Path $dist "_setup_payload.zip"
 if (Test-Path $payloadZip) {
     Remove-Item $payloadZip -Force
@@ -145,7 +154,7 @@ if (Test-Path $payloadZip) {
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stageInner, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item $stageDir -Recurse -Force
 
-$setupExe = Join-Path $dist "Setup_BibliotecaTiltiGame.exe"
+$setupExe = Join-Path $dist "Setup_BibliotecaTiltGames.exe"
 $installerCs = Join-Path $src "InstallerProgram.cs"
 $setupAsmInfo = Join-Path $src "SetupAssemblyInfo.cs"
 $resPayload = $payloadZip + ",TiltySetup.payload.zip"
@@ -175,14 +184,14 @@ if ($LASTEXITCODE -ne 0) {
     throw "Falha ao compilar o instalador (exit code $LASTEXITCODE)"
 }
 
-# Prepare full offline installer folder dist\Instalador_BibliotecaTiltiGame (Setup + emulators.7z + Jogos.zip)
-$fullInstDir = Join-Path $dist "Instalador_BibliotecaTiltiGame"
+# Prepare full offline installer folder dist\Instalador_BibliotecaTiltGames (Setup + emulators.7z + Jogos.zip)
+$fullInstDir = Join-Path $dist "Instalador_BibliotecaTiltGames"
 if (!(Test-Path $fullInstDir)) { New-Item -ItemType Directory -Path $fullInstDir | Out-Null }
-Copy-Item $setupExe (Join-Path $fullInstDir "Setup_BibliotecaTiltiGame.exe") -Force
+Copy-Item $setupExe (Join-Path $fullInstDir "Setup_BibliotecaTiltGames.exe") -Force
 
 $jogosZipSrc = Join-Path $src "Jogos.zip"
 if ((Test-Path $jogosZipSrc) -and !(Test-Path (Join-Path $fullInstDir "Jogos.zip"))) {
-    Write-Host "Copiando Jogos.zip para Instalador_BibliotecaTiltiGame..."
+    Write-Host "Copiando Jogos.zip para Instalador_BibliotecaTiltGames..."
     Copy-Item $jogosZipSrc (Join-Path $fullInstDir "Jogos.zip") -Force
 }
 

@@ -57,17 +57,59 @@
 
   const el = (id) => document.getElementById(id);
 
-  function camelizeKeys(val) {
-    if (Array.isArray(val)) return val.map(camelizeKeys);
+  const DICT_MAP_KEYS = new Set([
+    "pcCustomNames",
+    "pcLastPlayedTicks",
+    "emulatorPaths",
+    "retroArchCoreOverrides",
+    "unlockedUtc",
+    "covers",
+    "games"
+  ]);
+
+  function camelizeKeys(val, parentKey) {
+    if (Array.isArray(val)) return val.map((item) => camelizeKeys(item, ""));
     if (val && typeof val === "object") {
+      if (parentKey && DICT_MAP_KEYS.has(parentKey)) {
+        // Preserve arbitrary dictionary keys (game IDs, file paths, console keys) verbatim
+        const mapOut = {};
+        Object.keys(val).forEach((k) => {
+          mapOut[k] = camelizeKeys(val[k], "");
+        });
+        return mapOut;
+      }
       const out = {};
       Object.keys(val).forEach((k) => {
         const ck = k.charAt(0).toLowerCase() + k.slice(1);
-        out[ck] = camelizeKeys(val[k]);
+        out[ck] = camelizeKeys(val[k], ck);
       });
       return out;
     }
     return val;
+  }
+
+  const _busyActions = new Set();
+  function escapeHtml(str) {
+    return window.TiltyShells && window.TiltyShells.escapeHtml
+      ? window.TiltyShells.escapeHtml(str)
+      : String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+  }
+
+  function sanitizeUrl(url, allowDataImage) {
+    return window.TiltyShells && window.TiltyShells.sanitizeUrl
+      ? window.TiltyShells.sanitizeUrl(url, allowDataImage)
+      : String(url || "");
+  }
+
+  function safeCssUrl(url) {
+    return window.TiltyShells && window.TiltyShells.safeCssUrl
+      ? window.TiltyShells.safeCssUrl(url)
+      : "none";
   }
 
   async function api(url, method = "GET", body = null) {
@@ -668,30 +710,37 @@
   function openPcModal(gameId) {
     const game = state.pcGames.find((g) => g.id === gameId);
     if (!game) return;
+    if (!el("pc-modal")) {
+      openDetailView("pc", gameId);
+      return;
+    }
     state.selectedPcGameId = gameId;
 
-    el("pc-sheet-title").textContent = game.name;
-    el("pc-sheet-platform").textContent = game.platform || "Manual";
-    el("pc-sheet-os").textContent = game.osLabel || "Windows";
-    el("pc-sheet-fav-badge").classList.toggle("hidden", !game.isFavorite);
-    el("btn-pc-fav").textContent = game.isFavorite ? "★ Favorito" : "☆ Favoritar";
-    el("pc-sheet-paths").textContent = game.exePath || game.launchCommand || game.installDir || "";
+    if (el("pc-sheet-title")) el("pc-sheet-title").textContent = game.name;
+    if (el("pc-sheet-platform")) el("pc-sheet-platform").textContent = game.platform || "Manual";
+    if (el("pc-sheet-os")) el("pc-sheet-os").textContent = game.osLabel || "Windows";
+    if (el("pc-sheet-fav-badge")) el("pc-sheet-fav-badge").classList.toggle("hidden", !game.isFavorite);
+    if (el("btn-pc-fav")) el("btn-pc-fav").textContent = game.isFavorite ? "★ Favorito" : "☆ Favoritar";
+    if (el("pc-sheet-paths")) el("pc-sheet-paths").textContent = game.exePath || game.launchCommand || game.installDir || "";
 
     const frame = el("pc-poster-frame");
     const heroBg = el("pc-hero-bg");
-    if (game.coverUrl) {
-      frame.innerHTML = `<img src="${game.coverUrl}" alt="${escapeHtml(game.name)}" />`;
-      heroBg.style.backgroundImage = `url('${game.coverUrl}')`;
-    } else {
-      frame.innerHTML = `<div class="poster-placeholder"><div class="poster-monogram">${escapeHtml(getInitials(game.name))}</div><span>Sem capa</span></div>`;
-      heroBg.style.backgroundImage = "none";
+    const safeCover = sanitizeUrl(game.coverUrl, true);
+    if (frame && heroBg) {
+      if (safeCover) {
+        frame.innerHTML = `<img src="${escapeHtml(safeCover)}" alt="${escapeHtml(game.name)}" />`;
+        heroBg.style.backgroundImage = safeCssUrl(safeCover);
+      } else {
+        frame.innerHTML = `<div class="poster-placeholder"><div class="poster-monogram">${escapeHtml(getInitials(game.name))}</div><span>Sem capa</span></div>`;
+        heroBg.style.backgroundImage = "none";
+      }
     }
 
-    el("pc-rename-row").classList.add("hidden");
-    el("pc-rename-input").value = game.name;
-    el("pc-cover-picker").classList.add("hidden");
-    el("pc-cover-search-input").value = game.name;
-    el("btn-pc-hide").textContent = game.isManual ? "Remover" : "Ocultar";
+    if (el("pc-rename-row")) el("pc-rename-row").classList.add("hidden");
+    if (el("pc-rename-input")) el("pc-rename-input").value = game.name;
+    if (el("pc-cover-picker")) el("pc-cover-picker").classList.add("hidden");
+    if (el("pc-cover-search-input")) el("pc-cover-search-input").value = game.name;
+    if (el("btn-pc-hide")) el("btn-pc-hide").textContent = game.isManual ? "Remover" : "Ocultar";
 
     el("pc-modal").classList.remove("hidden");
   }
@@ -724,8 +773,9 @@
       row.className = "download-row glass-panel";
       const isExpanded = expandedDownloads.has(d.id);
 
-      const thumb = d.coverUrl
-        ? `<img src="${d.coverUrl}" alt="" />`
+      const safeCover = sanitizeUrl(d.coverUrl);
+      const thumb = safeCover
+        ? `<img src="${safeCover}" alt="" />`
         : `<span>${escapeHtml(getInitials(d.title))}</span>`;
 
       let statusLabel = "Na fila";
@@ -757,21 +807,22 @@
 
       const speedText = (isAria || d.engine === "filecopy")
         ? `${d.progress.toFixed(1)}% · ${formatBytes(d.completedBytes)} / ${formatBytes(d.totalBytes)}`
-        : `Destino: ${d.saveDir}`;
+        : `Destino: ${escapeHtml(d.saveDir || "")}`;
 
+      const safeId = escapeHtml(d.id);
       let actionButtons = "";
       if (isAria) {
-        actionButtons += `<button class="glass-btn small" data-dl-act="details" data-id="${d.id}">${isExpanded ? "Ocultar Peers" : "Ver Peers"}</button>`;
+        actionButtons += `<button class="glass-btn small" data-dl-act="details" data-id="${safeId}">${isExpanded ? "Ocultar Peers" : "Ver Peers"}</button>`;
         if (d.status === "active" || d.status === "waiting") {
-          actionButtons += `<button class="glass-btn small" data-dl-act="pause" data-id="${d.id}">Pausar</button>`;
+          actionButtons += `<button class="glass-btn small" data-dl-act="pause" data-id="${safeId}">Pausar</button>`;
         } else if (d.status === "paused") {
-          actionButtons += `<button class="apple-primary-btn small" data-dl-act="resume" data-id="${d.id}">Retomar</button>`;
+          actionButtons += `<button class="apple-primary-btn small" data-dl-act="resume" data-id="${safeId}">Retomar</button>`;
         }
       } else if (d.engine === "filecopy" && (d.status === "active" || d.status === "extracting")) {
-        actionButtons += `<button class="glass-btn small" data-dl-act="pause" data-id="${d.id}">Cancelar</button>`;
+        actionButtons += `<button class="glass-btn small" data-dl-act="pause" data-id="${safeId}">Cancelar</button>`;
       }
-      actionButtons += `<button class="glass-btn small" data-dl-act="folder" data-id="${d.id}">Abrir Pasta</button>`;
-      actionButtons += `<button class="glass-btn small" data-dl-act="remove" data-id="${d.id}">Remover</button>`;
+      actionButtons += `<button class="glass-btn small" data-dl-act="folder" data-id="${safeId}">Abrir Pasta</button>`;
+      actionButtons += `<button class="glass-btn small" data-dl-act="remove" data-id="${safeId}">Remover</button>`;
 
       let peersHtml = "";
       if (isAria && isExpanded) {
@@ -841,6 +892,8 @@
     if (!state.detail.open) {
       state.detail.returnView = state.activeView;
       state.detail.tab = "overview";
+      const cs = el("content-scroll");
+      state.detail.savedScrollTop = cs ? cs.scrollTop : 0;
     }
     state.detail.open = true;
     state.detail.kind = kind;
@@ -861,10 +914,15 @@
   }
 
   function closeDetailView() {
+    const savedTop = state.detail.savedScrollTop || 0;
     state.detail.open = false;
     state.detail.metadata = null;
     state.activeView = state.detail.returnView || "library";
     renderAll();
+    requestAnimationFrame(() => {
+      const cs = el("content-scroll");
+      if (cs) cs.scrollTop = savedTop;
+    });
   }
 
   function setDetailTab(tab) {
@@ -959,11 +1017,11 @@
     });
 
     const heroBg = el("detail-hero-bg");
-    if (meta.heroUrl) {
-      heroBg.style.backgroundImage = `url('${meta.heroUrl}')`;
+    if (meta.heroUrl && sanitizeUrl(meta.heroUrl, true)) {
+      heroBg.style.backgroundImage = safeCssUrl(meta.heroUrl);
       heroBg.style.filter = "none";
-    } else if (item.coverUrl) {
-      heroBg.style.backgroundImage = `url('${item.coverUrl}')`;
+    } else if (item.coverUrl && sanitizeUrl(item.coverUrl, true)) {
+      heroBg.style.backgroundImage = safeCssUrl(item.coverUrl);
       heroBg.style.filter = "blur(18px) saturate(135%)";
     } else {
       heroBg.style.backgroundImage = "none";
@@ -972,8 +1030,9 @@
 
     const logoImg = el("detail-logo-img");
     const titleEl = el("detail-title");
-    if (meta.logoUrl) {
-      logoImg.src = meta.logoUrl;
+    const safeLogoUrl = sanitizeUrl(meta.logoUrl);
+    if (safeLogoUrl) {
+      logoImg.src = safeLogoUrl;
       logoImg.classList.remove("hidden");
       titleEl.style.fontSize = "22px";
       titleEl.style.opacity = "0.88";
@@ -1349,6 +1408,7 @@
     state.diskFreeBytes = data.diskFreeBytes || 0;
     state.diskFreeFormatted = data.diskFreeFormatted || "";
     state.libraryVersion = data.libraryVersion || 0;
+    state.initialScanDone = data.initialScanDone !== false;
     state.fetchingCovers = !!data.fetchingCovers;
     state.fetchDone = data.fetchDone || 0;
     state.fetchTotal = data.fetchTotal || 0;
@@ -1374,13 +1434,7 @@
     applyStateData(data);
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
+  function escapeHtmlLegacyUnused(str) { return escapeHtml(str); }
 
   // Event bindings
   el("nav-all").addEventListener("click", () => {
@@ -1813,10 +1867,32 @@
     state.player.gameId = game.id;
     state.detail.open = false;
     el("player-title").textContent = game.title;
-    el("player-console").textContent = game.category || core.toUpperCase();
+    el("player-console").textContent = (game.category || core.toUpperCase()) + " · Carregando...";
     el("view-title").textContent = game.title;
     el("view-subtitle").textContent = "Jogando na mesma janela · " + (game.category || "");
-    el("player-iframe").src = `/player?id=${encodeURIComponent(game.id)}&core=${encodeURIComponent(core)}`;
+
+    const iframe = el("player-iframe");
+    if (iframe) {
+      let loaded = false;
+      const loadTimer = setTimeout(() => {
+        if (!loaded && state.player.open && state.player.gameId === game.id) {
+          el("player-console").textContent = (game.category || core.toUpperCase()) + " · Demorando? Use Abrir Externo";
+          toast("Player embutido demorando para iniciar. Você pode usar 'Abrir no Emulador Externo'.", "err");
+        }
+      }, 12000);
+      iframe.onload = () => {
+        loaded = true;
+        clearTimeout(loadTimer);
+        if (el("player-console")) el("player-console").textContent = game.category || core.toUpperCase();
+      };
+      iframe.onerror = () => {
+        loaded = true;
+        clearTimeout(loadTimer);
+        toast("Falha ao carregar player embutido. Abrindo no emulador externo...", "err");
+        launchExternalEmulator(game.id);
+      };
+      iframe.src = `/player?id=${encodeURIComponent(game.id)}&core=${encodeURIComponent(core)}`;
+    }
     renderAll();
   }
 
@@ -1888,12 +1964,15 @@
   async function handleRemoveDownloadedGame(deleteFiles) {
     const item = getCurrentDetailItem();
     if (!item) return;
+    const actionKey = "remove:" + item.id;
+    if (_busyActions.has(actionKey)) return;
     if (deleteFiles) {
       const target = item.downloadedPath || item.torrentPath || item.title;
       if (!window.confirm(`Tem certeza que deseja APAGAR PERMANENTEMENTE "${item.title}" do seu computador?\n\nArquivo/Pasta:\n${target}`)) {
         return;
       }
     }
+    _busyActions.add(actionKey);
     try {
       const data = await api("/api/downloaded/remove", "POST", {
         id: item.id,
@@ -1904,10 +1983,15 @@
       toast(deleteFiles ? "Jogo apagado do computador!" : "Jogo removido da lista.");
     } catch (err) {
       toast(err.message);
+    } finally {
+      _busyActions.delete(actionKey);
     }
   }
 
   async function runNszConversion(gameId) {
+    const actionKey = "nsz:" + (gameId || "all");
+    if (_busyActions.has(actionKey)) return;
+    _busyActions.add(actionKey);
     try {
       const res = await api("/api/nsz/convert", "POST", gameId ? { gameId } : {});
       if (!res.cancelled) {
@@ -1918,6 +2002,8 @@
       }
     } catch (err) {
       toast(err.message, "err");
+    } finally {
+      _busyActions.delete(actionKey);
     }
   }
 
@@ -2188,8 +2274,9 @@
       list.forEach((cand) => {
         const node = document.createElement("div");
         node.className = "cover-cand";
-        node.title = cand.gameName;
-        node.innerHTML = `<img src="${cand.thumbUrl}" alt="${escapeHtml(cand.gameName)}" />`;
+        node.title = cand.gameName || "";
+        const safeThumb = sanitizeUrl(cand.thumbUrl, true);
+        node.innerHTML = safeThumb ? `<img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(cand.gameName)}" />` : `<span>${escapeHtml(cand.gameName)}</span>`;
         node.addEventListener("click", async () => {
           try {
             const applied = await api("/api/cover/apply", "POST", {
@@ -2261,8 +2348,9 @@
       list.forEach((cand) => {
         const node = document.createElement("div");
         node.className = "hero-cand";
-        node.title = cand.gameName;
-        node.innerHTML = `<img src="${cand.thumbUrl}" alt="${escapeHtml(cand.gameName)}" />`;
+        node.title = cand.gameName || "";
+        const safeThumb = sanitizeUrl(cand.thumbUrl, true);
+        node.innerHTML = safeThumb ? `<img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(cand.gameName)}" />` : `<span>${escapeHtml(cand.gameName)}</span>`;
         node.addEventListener("click", async () => {
           try {
             const key = getCurrentMediaKey();
@@ -2733,7 +2821,7 @@
       const hasCompActive = (state.components || []).some((c) =>
         c.status === "downloading" || c.status === "extracting"
       );
-      if (state.fetchingCovers || hasCompActive || (state.nszJob && state.nszJob.running)) {
+      if (!state.initialScanDone || state.fetchingCovers || hasCompActive || (state.nszJob && state.nszJob.running)) {
         await refreshState();
       } else if (hasActive) {
         const res = await api("/api/downloads");
@@ -3159,7 +3247,7 @@
         <div class="tnx-header-row">
           <div>
             <h2 class="tnx-title">Contas Locais, Backup & APIs</h2>
-            <div class="tnx-subtitle">Tudo é salvo localmente na pasta do BibliotecaTiltiGame — sem precisar de servidor externo.</div>
+            <div class="tnx-subtitle">Tudo é salvo localmente na pasta do Biblioteca Tilt Games — sem precisar de servidor externo.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="tnx-gold-btn" id="tnx-btn-save-sync-all">Salvar e Sincronizar Todos os Jogos</button>
@@ -3225,7 +3313,7 @@
             <p style="font-size:12.5px;color:#9eb3d6;margin:0 0 8px;">Conecte sua <a href="#" id="tnx-link-steam-dev" style="color:#60a5fa;text-decoration:underline;">Steam Web API</a> para puxar listas e ícones oficiais de conquistas de jogos atuais de PC.</p>
             <div style="font-size:11.5px;color:#9eb3d6;background:rgba(24,28,36,0.75);border:1px solid rgba(110,130,165,0.2);border-radius:6px;padding:8px 10px;margin-bottom:10px;line-height:1.45;">
               <strong>Como pegar:</strong><br>
-              1. Clique em <strong>Pegar Steam API Key ↗</strong>, faça login, digite <code>BibliotecaTiltiGame</code> em Domínio, aceite e copie a chave.<br>
+              1. Clique em <strong>Pegar Steam API Key ↗</strong>, faça login, digite <code>Biblioteca Tilt Games</code> em Domínio, aceite e copie a chave.<br>
               2. Clique em <strong>Ver SteamID64 ↗</strong> e copie o número de 17 dígitos (<code>76561198...</code>) logo abaixo do seu nome <em>(opcional, para marcar conquistas já ganhas na Steam)</em>.
             </div>
             <input class="tnx-input" id="tnx-steam-key" placeholder="Steam Web API Key (32 caracteres)" value="${escapeHtml(d.steamApiKey || "")}" />
@@ -3608,19 +3696,102 @@
     }, 1200);
   }
 
-  async function initialBoot() {
+  function startSplashParticles() {
+    const canvas = el("startup-canvas");
+    if (!canvas) return () => {};
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return () => {};
+    let alive = true;
+    let rafId = 0;
+
+    function resize() {
+      canvas.width = window.innerWidth || 1280;
+      canvas.height = window.innerHeight || 720;
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    const stars = Array.from({ length: 85 }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.78,
+      r: 0.7 + Math.random() * 1.7,
+      speed: 0.00018 + Math.random() * 0.00045,
+      alpha: 0.35 + Math.random() * 0.65,
+      phase: Math.random() * Math.PI * 2,
+      cyan: Math.random() > 0.55
+    }));
+
+    function draw(now) {
+      if (!alive) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        s.y -= s.speed;
+        if (s.y < 0) {
+          s.y = 0.78;
+          s.x = Math.random();
+        }
+        const twinkle = 0.55 + 0.45 * Math.sin(now * 0.003 + s.phase);
+        ctx.fillStyle = s.cyan
+          ? `rgba(103, 232, 249, ${(s.alpha * twinkle).toFixed(2)})`
+          : `rgba(226, 232, 240, ${(s.alpha * twinkle).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      rafId = requestAnimationFrame(draw);
+    }
+    rafId = requestAnimationFrame(draw);
+
+    return () => {
+      alive = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }
+
+  function setBootProgress(pct, statusText, subText) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    const fill = el("startup-bar-fill");
     const stEl = el("startup-status");
+    const pctEl = el("startup-pct");
+    const subEl = el("startup-substatus");
+    if (fill) fill.style.width = clamped + "%";
+    if (stEl && statusText) stEl.textContent = statusText;
+    if (pctEl) pctEl.textContent = clamped + "% • v2.0.0";
+    if (subEl && subText) subEl.textContent = subText;
+  }
+
+  async function initialBoot() {
+    const stopSplashFx = startSplashParticles();
     try {
-      if (stEl) stEl.textContent = "Carregando biblioteca e jogos instalados...";
+      setBootProgress(18, "Escaneando pastas, consoles e jogos...", "Inicializando motor interno...");
+      let tries = 0;
+      while (tries < 60) {
+        tries++;
+        const scanPct = Math.min(55, 18 + tries * 3);
+        setBootProgress(scanPct, "Escaneando pastas, consoles e jogos...", "Verificando catálogo de consoles...");
+        try {
+          const bootRes = await fetch("/api/boot-status");
+          if (bootRes.ok) {
+            const bootData = await bootRes.json();
+            if (bootData && bootData.initialScanDone) break;
+          }
+        } catch { }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      setBootProgress(72, "Carregando biblioteca de jogos, núcleos e emuladores...", "Sincronizando emuladores...");
       await refreshState();
       if (state.settings && state.settings.torrentsRootFolder && (!state.games || state.games.length === 0)) {
-        if (stEl) stEl.textContent = "Escaneando pastas e consoles...";
+        setBootProgress(80, "Escaneando pastas e consoles...", "Atualizando lista...");
         try {
           const scanData = await api("/api/scan", { method: "POST" });
           applyStateData(scanData);
         } catch { }
       }
-      if (stEl) stEl.textContent = "Carregando perfil e conquistas...";
+      setBootProgress(90, "Carregando perfil e conquistas...", "Carregando troféus...");
       try {
         const res = await fetch("/api/trophies/state");
         const d = await res.json();
@@ -3628,14 +3799,57 @@
         updateSidebarUserCard();
       } catch { }
       renderAll();
+      setBootProgress(100, "Biblioteca pronta!", "Concluído");
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    } catch { }
+      await new Promise((r) => setTimeout(r, 180));
+    } catch (err) {
+      if (typeof console !== "undefined" && console.error) console.error("initialBoot error:", err);
+      setBootProgress(100, "Erro ao carregar biblioteca: " + (err && err.message ? err.message : "falha"), "Erro");
+    }
     const splash = el("startup-splash");
     if (splash) {
       splash.classList.add("fade-out");
-      setTimeout(() => { splash.classList.add("hidden"); }, 300);
+      setTimeout(() => {
+        stopSplashFx();
+        splash.classList.add("hidden");
+      }, 340);
+    } else {
+      stopSplashFx();
     }
   }
+
+  function postWindowAction(action) {
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(action);
+      }
+    } catch { }
+  }
+
+  function bindMacosWindowChrome() {
+    const btnClose = el("btn-win-close");
+    const btnMin = el("btn-win-min");
+    const btnMax = el("btn-win-max");
+    if (btnClose) btnClose.addEventListener("click", () => postWindowAction("win:close"));
+    if (btnMin) btnMin.addEventListener("click", () => postWindowAction("win:min"));
+    if (btnMax) btnMax.addEventListener("click", () => postWindowAction("win:max"));
+
+    const dragTargets = [el("macos-header"), document.querySelector(".toolbar")];
+    dragTargets.forEach((bar) => {
+      if (!bar) return;
+      bar.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest("button, input, select, a, kbd, .oe-size-slider, .spotlight-search")) return;
+        postWindowAction("win:drag");
+      });
+      bar.addEventListener("dblclick", (e) => {
+        if (e.target && e.target.closest("button, input, select, a, kbd, .oe-size-slider, .spotlight-search")) return;
+        postWindowAction("win:max");
+      });
+    });
+  }
+
+  bindMacosWindowChrome();
 
   initialBoot();
 })();

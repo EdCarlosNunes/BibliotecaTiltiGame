@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 
 namespace LiquidVault
 {
@@ -42,7 +44,7 @@ namespace LiquidVault
 
         public static string DetectConsoleKey(string categoryName, string fileFormat)
         {
-            string raw = (categoryName ?? "").ToLowerInvariant();
+            string raw = System.Text.RegularExpressions.Regex.Replace((categoryName ?? "").ToLowerInvariant(), "\\s+", " ").Trim();
             string fmt = (fileFormat ?? "").ToLowerInvariant();
             if (raw.Contains("switch") || raw.Contains("nsw") || fmt == "nsp" || fmt == "xci" || fmt == "nsz" || fmt == "xcz") return "switch";
             if (raw.Contains("ps4") || raw.Contains("playstation 4") || raw.Contains("shadps4")) return "ps4";
@@ -151,6 +153,11 @@ namespace LiquidVault
             {
                 string direct = GetPathForKey(key, settings);
                 if (!string.IsNullOrEmpty(direct)) return direct;
+                // Only fall back to RetroArch for consoles that RetroArch actually supports
+                if (GetRetroArchCoreOptions(key).Count == 0)
+                {
+                    return "";
+                }
             }
             // Fallback to RetroArch if installed/configured
             return GetPathForKey("retroarch", settings);
@@ -511,7 +518,14 @@ namespace LiquidVault
             error = "";
             if (string.IsNullOrEmpty(emulatorExe) || !File.Exists(emulatorExe))
             {
-                error = "Emulador nao configurado para este console. Baixe o RetroArch na aba Downloads ou configure em Configuracoes > Emuladores.";
+                if (string.Equals(consoleKey, "switch", StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Emulador de Nintendo Switch (Eglantine, Eden, Ryujinx ou Yuzu) nao encontrado. Configure o executavel em Configuracoes > Emuladores.";
+                }
+                else
+                {
+                    error = "Emulador nao configurado para este console. Baixe o RetroArch na aba Downloads ou configure em Configuracoes > Emuladores.";
+                }
                 return false;
             }
             if (string.IsNullOrEmpty(gamePath) || !File.Exists(gamePath))
@@ -587,13 +601,214 @@ namespace LiquidVault
                 psi.Arguments = args;
                 psi.WorkingDirectory = emuDir;
                 psi.UseShellExecute = true;
-                Process.Start(psi);
+                Process proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    error = "Nao foi possivel iniciar o emulador (" + Path.GetFileName(emulatorExe) + ").";
+                    return false;
+                }
+                try
+                {
+                    if (proc.WaitForExit(1200) && proc.ExitCode != 0)
+                    {
+                        error = string.Format("O emulador {0} fechou imediatamente (codigo {1}). Verifique se as Keys/Firmware/BIOS estao instaladas e se o arquivo do jogo e valido.",
+                            Path.GetFileName(emulatorExe), proc.ExitCode);
+                        return false;
+                    }
+                }
+                catch { }
                 return true;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
                 return false;
+            }
+        }
+
+        public static void SyncSwitchSupportToEmulator(string emulatorExe, AppSettings settings)
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string emuDir = !string.IsNullOrEmpty(emulatorExe) && File.Exists(emulatorExe) ? (Path.GetDirectoryName(emulatorExe) ?? "") : "";
+            string exeLower = !string.IsNullOrEmpty(emulatorExe) ? (Path.GetFileName(emulatorExe) ?? "").ToLowerInvariant() : "";
+
+            // 1. Collect all available *.keys files across known locations (most recent wins per filename)
+            List<string> keySources = new List<string>
+            {
+                GetSupportFolder("switch_keys", settings),
+                Path.Combine(SettingsStore.GetDataDirectory(), "keys", "switch"),
+                Path.Combine(userProf, ".switch"),
+                Path.Combine(appData, "eglantine", "keys"),
+                Path.Combine(appData, "eden", "keys"),
+                Path.Combine(appData, "yuzu", "keys"),
+                Path.Combine(appData, "sudachi", "keys")
+            };
+            if (!string.IsNullOrEmpty(emuDir))
+            {
+                keySources.Add(Path.Combine(emuDir, "user", "keys"));
+                keySources.Add(Path.Combine(emuDir, "portable", "system"));
+            }
+
+            Dictionary<string, string> bestKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < keySources.Count; i++)
+            {
+                string dir = keySources[i];
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                try
+                {
+                    string[] files = Directory.GetFiles(dir, "*.keys", SearchOption.TopDirectoryOnly);
+                    for (int f = 0; f < files.Length; f++)
+                    {
+                        string name = Path.GetFileName(files[f]);
+                        if (string.IsNullOrEmpty(name)) continue;
+                        string existing;
+                        if (!bestKeys.TryGetValue(name, out existing))
+                        {
+                            bestKeys[name] = files[f];
+                        }
+                        else
+                        {
+                            FileInfo fiNew = new FileInfo(files[f]);
+                            FileInfo fiOld = new FileInfo(existing);
+                            if (fiNew.LastWriteTimeUtc > fiOld.LastWriteTimeUtc)
+                            {
+                                bestKeys[name] = files[f];
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (bestKeys.Count > 0)
+            {
+                List<string> keyTargets = new List<string>
+                {
+                    Path.Combine(userProf, ".switch"),
+                    Path.Combine(appData, "Ryujinx", "system"),
+                    Path.Combine(appData, "eglantine", "keys"),
+                    Path.Combine(appData, "eden", "keys"),
+                    Path.Combine(appData, "yuzu", "keys"),
+                    Path.Combine(appData, "sudachi", "keys")
+                };
+                if (!string.IsNullOrEmpty(emuDir))
+                {
+                    if (exeLower.Contains("ryujinx"))
+                    {
+                        if (Directory.Exists(Path.Combine(emuDir, "portable")))
+                            keyTargets.Add(Path.Combine(emuDir, "portable", "system"));
+                    }
+                    else if (Directory.Exists(Path.Combine(emuDir, "user")))
+                    {
+                        keyTargets.Add(Path.Combine(emuDir, "user", "keys"));
+                    }
+                }
+
+                foreach (KeyValuePair<string, string> kv in bestKeys)
+                {
+                    for (int t = 0; t < keyTargets.Count; t++)
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(keyTargets[t]);
+                            string dest = Path.Combine(keyTargets[t], kv.Key);
+                            if (!string.Equals(Path.GetFullPath(kv.Value), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+                            {
+                                File.Copy(kv.Value, dest, true);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            // 2. Extract Switch Firmware (.zip) into Yuzu/Eden/Eglantine/Sudachi registered NAND if needed
+            string fwDir = GetSupportFolder("switch_fw", settings);
+            if (!string.IsNullOrEmpty(fwDir) && Directory.Exists(fwDir))
+            {
+                string newestZip = "";
+                DateTime newestTime = DateTime.MinValue;
+                try
+                {
+                    string[] zips = Directory.GetFiles(fwDir, "*.zip", SearchOption.TopDirectoryOnly);
+                    for (int z = 0; z < zips.Length; z++)
+                    {
+                        DateTime wt = File.GetLastWriteTimeUtc(zips[z]);
+                        if (wt > newestTime)
+                        {
+                            newestTime = wt;
+                            newestZip = zips[z];
+                        }
+                    }
+                }
+                catch { }
+
+                if (!string.IsNullOrEmpty(newestZip) && File.Exists(newestZip))
+                {
+                    FileInfo zInfo = new FileInfo(newestZip);
+                    string sig = Path.GetFileName(newestZip) + "|" + zInfo.Length + "|" + zInfo.LastWriteTimeUtc.Ticks;
+
+                    List<string> nandTargets = new List<string>
+                    {
+                        Path.Combine(appData, "eglantine", "nand", "system", "Contents", "registered"),
+                        Path.Combine(appData, "eden", "nand", "system", "Contents", "registered"),
+                        Path.Combine(appData, "yuzu", "nand", "system", "Contents", "registered"),
+                        Path.Combine(appData, "sudachi", "nand", "system", "Contents", "registered")
+                    };
+                    if (!string.IsNullOrEmpty(emuDir) && !exeLower.Contains("ryujinx") && Directory.Exists(Path.Combine(emuDir, "user")))
+                    {
+                        nandTargets.Add(Path.Combine(emuDir, "user", "nand", "system", "Contents", "registered"));
+                    }
+
+                    List<string> dirsToExtract = new List<string>();
+                    for (int n = 0; n < nandTargets.Count; n++)
+                    {
+                        try
+                        {
+                            string dir = nandTargets[n];
+                            string sigFile = Path.Combine(dir, ".tilty_fw_sig.txt");
+                            bool alreadySynced = false;
+                            if (Directory.Exists(dir) && File.Exists(sigFile))
+                            {
+                                string oldSig = File.ReadAllText(sigFile, Encoding.UTF8).Trim();
+                                if (oldSig == sig && Directory.GetFiles(dir, "*.nca", SearchOption.TopDirectoryOnly).Length > 0)
+                                {
+                                    alreadySynced = true;
+                                }
+                            }
+                            if (!alreadySynced) dirsToExtract.Add(dir);
+                        }
+                        catch { }
+                    }
+
+                    if (dirsToExtract.Count > 0)
+                    {
+                        try
+                        {
+                            using (ZipArchive arch = ZipFile.OpenRead(newestZip))
+                            {
+                                for (int n = 0; n < dirsToExtract.Count; n++)
+                                {
+                                    string targetNand = dirsToExtract[n];
+                                    try
+                                    {
+                                        Directory.CreateDirectory(targetNand);
+                                        foreach (ZipArchiveEntry entry in arch.Entries)
+                                        {
+                                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                                            string outF = Path.Combine(targetNand, entry.Name);
+                                            entry.ExtractToFile(outF, true);
+                                        }
+                                        File.WriteAllText(Path.Combine(targetNand, ".tilty_fw_sig.txt"), sig, Encoding.UTF8);
+                                    }
+                                    catch { }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
             }
         }
 

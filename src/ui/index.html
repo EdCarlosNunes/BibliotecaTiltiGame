@@ -3,18 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BibliotecaTiltiGame</title>
+  <title>Biblioteca Tilt Games</title>
   <link rel="icon" type="image/png" href="/icon.png" />
   <link rel="stylesheet" href="/styles.css?v=20261223l" />
 </head>
 <body>
   <!-- Startup Loading Screen -->
   <div id="startup-splash" class="startup-splash">
+    <div class="startup-nebula" aria-hidden="true"></div>
+    <canvas id="startup-canvas" class="startup-canvas" aria-hidden="true"></canvas>
+    <div class="startup-bg-grid" aria-hidden="true"></div>
     <div class="startup-card">
-      <img src="/icon.png" alt="BibliotecaTiltiGame" class="startup-logo" />
-      <h2>BibliotecaTiltiGame</h2>
-      <p id="startup-status">Carregando biblioteca, emuladores, capas e conquistas...</p>
-      <div class="startup-bar"><div class="startup-bar-fill"></div></div>
+      <div class="startup-logo-wrap">
+        <div class="startup-logo-ring" aria-hidden="true"></div>
+        <div class="startup-logo-glow">
+          <img src="/icon.png" alt="Biblioteca Tilt Games" class="startup-logo" />
+        </div>
+      </div>
+      <div class="startup-title-wrap">
+        <span class="startup-title-top">Biblioteca</span>
+        <div class="startup-title-glint-box">
+          <h2 class="startup-title-main">Tilt Games</h2>
+          <span class="startup-sparkle s1" aria-hidden="true"></span>
+          <span class="startup-sparkle s2" aria-hidden="true"></span>
+        </div>
+        <div class="startup-sub-row">
+          <span class="startup-subtitle">COLEÇÃO DE JOGOS RETRÔ</span>
+          <span class="startup-version-tag">v2.0.0</span>
+        </div>
+      </div>
+      <div class="startup-progress-wrap">
+        <div class="startup-bar">
+          <div class="startup-bar-fill" id="startup-bar-fill" style="width: 12%;"></div>
+        </div>
+        <div class="startup-meta-row">
+          <p id="startup-status">Carregando biblioteca de jogos, núcleos e emuladores...</p>
+          <span id="startup-pct">12% • v2.0.0</span>
+        </div>
+      </div>
+    </div>
+    <div class="startup-footer">
+      <span class="startup-footer-copy">BIBLIOTECA TILT GAMES © 2026 • TODOS OS DIREITOS RESERVADOS</span>
+      <span class="startup-footer-right" id="startup-substatus">Inicializando motor interno...</span>
     </div>
   </div>
 
@@ -29,15 +59,15 @@
   <div class="app-shell">
     <!-- Floating macOS Liquid Glass Sidebar -->
     <aside class="sidebar glass-panel">
-      <div class="macos-header">
-        <div class="traffic-lights" title="BibliotecaTiltiGame">
-          <span class="dot dot-red"></span>
-          <span class="dot dot-yellow"></span>
-          <span class="dot dot-green"></span>
+      <div class="macos-header" id="macos-header">
+        <div class="traffic-lights" title="Controles da janela">
+          <button type="button" class="dot dot-red" id="btn-win-close" title="Fechar" aria-label="Fechar janela"></button>
+          <button type="button" class="dot dot-yellow" id="btn-win-min" title="Minimizar" aria-label="Minimizar janela"></button>
+          <button type="button" class="dot dot-green" id="btn-win-max" title="Maximizar / Restaurar" aria-label="Maximizar janela"></button>
         </div>
         <img src="/icon.png" alt="Logo" class="brand-icon" />
         <div class="brand-title">
-          <span class="brand-name">TiltiGame</span>
+          <span class="brand-name">Tilt Games</span>
           <span class="brand-sub">Biblioteca de Jogos</span>
         </div>
       </div>
@@ -60,21 +90,21 @@
 
           <button class="nav-item" data-view="downloaded" id="nav-downloaded">
             <span class="nav-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              <img src="/console-icons/nav_downloaded.png" alt="" class="nav-pixel-icon" />
             </span>
             <span class="nav-text">Jogos Baixados</span>
             <span class="nav-badge" id="count-downloaded">0</span>
           </button>
 
           <button class="nav-item" data-view="launcher" id="nav-launcher">
-            <span class="nav-icon" id="nav-launcher-icon"></span>
+            <span class="nav-icon" id="nav-launcher-icon"><img src="/console-icons/nav_pc.png" alt="" class="nav-pixel-icon" /></span>
             <span class="nav-text">Meus Jogos (PC)</span>
             <span class="nav-badge" id="count-pc">0</span>
           </button>
 
           <button class="nav-item" data-view="downloads" id="nav-downloads">
             <span class="nav-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+              <img src="/console-icons/nav_downloads.png" alt="" class="nav-pixel-icon" />
             </span>
             <span class="nav-text">Downloads</span>
             <span class="nav-badge accent" id="count-downloads">0</span>
@@ -82,7 +112,7 @@
 
           <button class="nav-item" data-view="trophies" id="nav-trophies">
             <span class="nav-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 21h8m-4-4v4m-5-17h10v6a5 5 0 01-10 0V4z"/><path d="M7 6H4v3a3 3 0 003 3"/><path d="M17 6h3v3a3 3 0 01-3 3"/></svg>
+              <img src="/console-icons/nav_trophy.png" alt="" class="nav-pixel-icon" />
             </span>
             <span class="nav-text">Conquistas</span>
           </button>
@@ -91,7 +121,7 @@
         <div class="nav-section">
           <div class="nav-label-row">
             <span class="nav-label">Consoles</span>
-            <button class="sidebar-add-btn" id="btn-sidebar-add-folder" title="Selecionar / alterar pasta de jogos">+</button>
+            <button class="sidebar-add-btn" id="btn-sidebar-add-folder" title="Selecionar / alterar pasta de jogos" aria-label="Selecionar ou alterar pasta de jogos">+</button>
           </div>
           <div id="category-list" class="category-list"></div>
         </div>
@@ -159,11 +189,11 @@
             <span id="fetch-covers-label">Buscar Capas</span>
           </button>
 
-          <button class="glass-btn icon-only" id="btn-rescan" title="Atualizar pasta de torrents">
+          <button class="glass-btn icon-only" id="btn-rescan" title="Atualizar pasta de torrents" aria-label="Atualizar biblioteca">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
           </button>
 
-          <button class="glass-btn icon-only" id="btn-theme" title="Alternar Claro / Escuro">
+          <button class="glass-btn icon-only" id="btn-theme" title="Alternar Claro / Escuro" aria-label="Alternar tema claro ou escuro">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
           </button>
         </div>
@@ -175,7 +205,7 @@
         <div id="library-view">
           <div id="onboarding-card" class="onboarding-card glass-panel hidden">
             <div class="onboarding-glow"></div>
-            <div class="onboarding-badge">Bem-vindo à BibliotecaTiltiGame</div>
+            <div class="onboarding-badge">Bem-vindo à Biblioteca Tilt Games</div>
             <h2>Sua biblioteca de jogos em vidro líquido</h2>
             <p>
               Selecione a pasta onde estão seus arquivos <code>.torrent</code> organizados por plataforma
@@ -733,10 +763,10 @@
   <!-- Screenshot Lightbox Modal -->
   <div class="modal-backdrop hidden" id="screenshot-lightbox">
     <div class="lightbox-wrap">
-      <button class="glass-btn icon-only lightbox-close" id="btn-lb-close" title="Fechar (Esc)">✕</button>
-      <button class="glass-btn icon-only lightbox-nav prev" id="btn-lb-prev" title="Anterior">‹</button>
+      <button class="glass-btn icon-only lightbox-close" id="btn-lb-close" title="Fechar (Esc)" aria-label="Fechar visualização">✕</button>
+      <button class="glass-btn icon-only lightbox-nav prev" id="btn-lb-prev" title="Anterior" aria-label="Imagem anterior">‹</button>
       <img id="lb-img" alt="Captura de tela" />
-      <button class="glass-btn icon-only lightbox-nav next" id="btn-lb-next" title="Próxima">›</button>
+      <button class="glass-btn icon-only lightbox-nav next" id="btn-lb-next" title="Próxima" aria-label="Próxima imagem">›</button>
       <div class="lightbox-counter" id="lb-counter">1 / 1</div>
     </div>
   </div>

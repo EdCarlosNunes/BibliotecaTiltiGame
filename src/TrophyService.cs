@@ -886,7 +886,7 @@ namespace LiquidVault
                 using (WebClient wc = new WebClient())
                 {
                     wc.Encoding = Encoding.UTF8;
-                    wc.Headers[HttpRequestHeader.UserAgent] = "BibliotecaTiltiGame/2.0";
+                    wc.Headers[HttpRequestHeader.UserAgent] = "Biblioteca Tilt Games/2.0";
                     if (string.IsNullOrEmpty(appId))
                     {
                         string searchUrl = "https://store.steampowered.com/api/storesearch/?term=" + Uri.EscapeDataString(title ?? "") + "&l=portuguese&cc=br";
@@ -1275,12 +1275,12 @@ namespace LiquidVault
 
                     if (string.IsNullOrEmpty(pname) || IsSystemOrToolProcess(pname, wtitle)) continue;
 
-                    // 1. Check Emulators (even if launched outside BibliotecaTiltiGame!)
+                    // 1. Check Emulators (even if launched outside Biblioteca Tilt Games!)
                     string emuPlatform;
                     string emuGameTitle;
                     if (TryDetectRunningEmulatorGame(pname, wtitle, out emuPlatform, out emuGameTitle))
                     {
-                        // If a manual launch from BibliotecaTiltiGame just happened within 45s, attach PID to that session instead of creating a duplicate!
+                        // If a manual launch from Biblioteca Tilt Games just happened within 45s, attach PID to that session instead of creating a duplicate!
                         long sinceManualSec = (DateTime.UtcNow.Ticks - _lastManualLaunchUtc) / TimeSpan.TicksPerSecond;
                         if (!string.IsNullOrEmpty(currentActiveKey) && sinceManualSec >= 0 && sinceManualSec <= 45)
                         {
@@ -1362,7 +1362,7 @@ namespace LiquidVault
 
         private static bool IsSystemOrToolProcess(string pname, string wtitle)
         {
-            if (pname == "bibliotecatiltigame" || pname == "chrome" || pname == "msedge" || pname == "firefox" ||
+            if (pname == "bibliotecatiltgames" || pname == "chrome" || pname == "msedge" || pname == "firefox" ||
                 pname == "opera" || pname == "brave" || pname == "explorer" || pname == "cmd" || pname == "powershell" ||
                 pname == "conhost" || pname == "svchost" || pname == "taskmgr" || pname == "steam" ||
                 pname == "steamwebhelper" || pname == "epicgameslauncher" || pname == "eadesktop" ||

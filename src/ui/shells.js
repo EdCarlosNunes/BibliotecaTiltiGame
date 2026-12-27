@@ -14,14 +14,50 @@
     if (/\bxbox\b/.test(raw)) return "xbox";
     if (/n\s*64|nintendo\s*64/.test(raw) || ["z64", "n64", "v64"].includes(fmt)) return "n64";
     if (/snes|super\s*nintendo|super\s*famicom/.test(raw) || ["sfc", "smc"].includes(fmt)) return "snes";
-    if (/\bnes\b|famicom|nintendinho/.test(raw) || fmt === "nes") return "nes";
+    if (/famicom\s*disk|\bfds\b|famicom/.test(raw) || fmt === "fds") return "famicom";
+    if (/\bnes\b|nintendinho/.test(raw) || fmt === "nes") return "nes";
     if (/\bgba\b|game\s*boy\s*advance|gameboy\s*advance/.test(raw) || fmt === "gba") return "gba";
     if (/\bgbc\b|\bgb\b|game\s*boy|gameboy/.test(raw) || ["gb", "gbc"].includes(fmt)) return "gb";
-    if (/3ds|nds|nintendo\s*ds/.test(raw) || ["nds", "3ds", "cia"].includes(fmt)) return "nds";
-    if (/mega\s*drive|genesis|sega/.test(raw) || ["gen", "md", "smd"].includes(fmt)) return "genesis";
+    if (/3ds|citra|azahar/.test(raw) || ["3ds", "cia", "cci"].includes(fmt)) return "3ds";
+    if (/nds|nintendo\s*ds|melonds|desmume/.test(raw) || fmt === "nds") return "nds";
+    if (/pok[eé]mon\s*mini/.test(raw) || fmt === "min") return "pokemonmini";
+    if (/virtual\s*boy/.test(raw) || fmt === "vb") return "virtualboy";
     if (/game\s*cube|\bgc\b/.test(raw) || fmt === "gcm") return "gamecube";
     if (/wii|dolphin/.test(raw) || ["rvz", "wbfs", "wad"].includes(fmt)) return "wii";
-    if (/atari/.test(raw)) return "atari";
+    if (/sega\s*32x|\b32x\b/.test(raw) || fmt === "32x") return "32x";
+    if (/sega\s*cd|mega\s*cd/.test(raw)) return "segacd";
+    if (/saturn/.test(raw)) return "saturn";
+    if (/dreamcast/.test(raw) || ["cdi", "gdi"].includes(fmt)) return "dreamcast";
+    if (/game\s*gear/.test(raw) || fmt === "gg") return "gamegear";
+    if (/master\s*system|\bsms\b/.test(raw) || fmt === "sms") return "sms";
+    if (/sg-?1000/.test(raw)) return "sg1000";
+    if (/mega\s*drive|genesis|sega/.test(raw) || ["gen", "md", "smd"].includes(fmt)) return "genesis";
+    if (/atari\s*2600/.test(raw) || fmt === "a26") return "atari2600";
+    if (/atari\s*5200/.test(raw) || fmt === "a52") return "atari5200";
+    if (/atari\s*7800/.test(raw) || fmt === "a78") return "atari7800";
+    if (/atari\s*8-?bit/.test(raw)) return "atari8bit";
+    if (/jaguar/.test(raw) || fmt === "j64") return "jaguar";
+    if (/lynx/.test(raw) || fmt === "lnx") return "lynx";
+    if (/atari/.test(raw)) return "atari2600";
+    if (/\b3do\b/.test(raw)) return "3do";
+    if (/amiga/.test(raw) || fmt === "adf") return "amiga";
+    if (/arcade|mame|fbneo|neo\s*geo\s*aes|neogeo\s*mvs/.test(raw)) return "arcade";
+    if (/coleco/.test(raw) || fmt === "col") return "colecovision";
+    if (/commodore\s*64|\bc64\b/.test(raw) || ["d64", "t64", "prg"].includes(fmt)) return "c64";
+    if (/\bdos\b|ms-?dos/.test(raw)) return "dos";
+    if (/intellivision/.test(raw) || fmt === "int") return "intellivision";
+    if (/\bmsx\b/.test(raw)) return "msx";
+    if (/neo\s*geo\s*pocket|neogeo\s*pocket|\bngp\b/.test(raw) || ["ngp", "ngc"].includes(fmt)) return "neogeopocket";
+    if (/odyssey/.test(raw)) return "odyssey2";
+    if (/pc-?fx/.test(raw)) return "pcfx";
+    if (/pc\s*engine\s*cd/.test(raw)) return "pcenginecd";
+    if (/pc\s*engine/.test(raw) || fmt === "pce") return "pcengine";
+    if (/turbografx-?cd/.test(raw)) return "tgcd";
+    if (/turbografx/.test(raw)) return "tg16";
+    if (/supervision/.test(raw)) return "supervision";
+    if (/vectrex/.test(raw) || fmt === "vec") return "vectrex";
+    if (/\bvmu\b/.test(raw)) return "vmu";
+    if (/wonderswan/.test(raw) || ["ws", "wsc"].includes(fmt)) return "wonderswan";
     if (/\bpc\b|windows|computador|steam|epic|\bea\b|gog|ubisoft|riot|manual/.test(raw) || ["exe", "msi"].includes(fmt)) return "pc";
 
     return "generic";
@@ -491,7 +527,25 @@
     }
   };
 
+  const OPENEMU_CONSOLE_ICONS = new Set([
+    "32x", "3do", "3ds", "amiga", "arcade", "atari2600", "atari5200", "atari7800", "atari8bit",
+    "c64", "colecovision", "dos", "dreamcast", "famicom", "gamecube", "gamegear", "gb", "gba",
+    "genesis", "intellivision", "jaguar", "lynx", "msx", "n64", "nds", "neogeopocket", "nes",
+    "odyssey2", "pcengine", "pcenginecd", "pcfx", "pokemonmini", "ps1", "ps2", "psp", "saturn",
+    "segacd", "sg1000", "sms", "snes", "supervision", "tg16", "tgcd", "vectrex", "virtualboy",
+    "vmu", "wii", "wonderswan"
+  ]);
+
   function renderConsoleMiniIcon(consoleType) {
+    if (OPENEMU_CONSOLE_ICONS.has(consoleType)) {
+      return `<img src="/console-icons/${consoleType}.png" alt="" class="console-openemu-icon" />`;
+    }
+    if (consoleType === "atari") {
+      return `<img src="/console-icons/atari2600.png" alt="" class="console-openemu-icon" />`;
+    }
+    if (consoleType === "pc") {
+      return `<img src="/console-icons/nav_pc.png" alt="" class="console-openemu-icon" />`;
+    }
     const spec = PIXEL_ICONS[consoleType] || PIXEL_ICONS.generic;
     return buildPixelSvg(spec.rows, spec.palette);
   }
@@ -503,16 +557,34 @@
   const WIN_ORB_SVG = `<svg viewBox="0 0 24 24" class="win-mini-logo"><circle cx="12" cy="12" r="10" fill="#e6f2ff"/><path fill="#f25022" d="M6.2 7.2h5.2v4.3H6.2z"/><path fill="#7fba00" d="M12.4 7.2h5.4v4.3h-5.4z"/><path fill="#00a4ef" d="M6.2 12.4h5.2v4.4H6.2z"/><path fill="#ffb900" d="M12.4 12.4h5.4v4.4h-5.4z"/></svg>`;
 
   function escapeHtml(str) {
-    return String(str || "")
+    return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function sanitizeUrl(url, allowDataImage) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/[\r\n"'<>`]/.test(raw)) return "";
+    if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+    const lower = raw.toLowerCase();
+    if (lower.startsWith("https://") || lower.startsWith("http://")) return raw;
+    if (allowDataImage && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(raw)) return raw;
+    return "";
+  }
+
+  function safeCssUrl(url) {
+    const clean = sanitizeUrl(url, true);
+    return clean ? `url('${clean.replace(/'/g, "%27")}')` : "none";
   }
 
   function buildArtInner(coverUrl, title, initials) {
-    if (coverUrl) {
-      return `<img class="shell-art-img" src="${coverUrl}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" />`;
+    const safeCover = sanitizeUrl(coverUrl, true);
+    if (safeCover) {
+      return `<img class="shell-art-img" src="${escapeHtml(safeCover)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" />`;
     }
     return `<div class="shell-art-placeholder">
       <div class="shell-monogram">${escapeHtml(initials)}</div>
@@ -642,6 +714,16 @@
             <div class="cshell-cart-tri"></div>
           </div>`;
 
+      case "3ds":
+        return `
+          <div class="cshell cshell-3ds">
+            <div class="cshell-3ds-header">
+              <span class="cshell-3ds-nintendo">NINTENDO</span>
+              <span class="cshell-3ds-logo"><b>3</b><span class="cshell-3ds-ds">DS</span></span>
+            </div>
+            <div class="cshell-art-slot">${art}</div>
+          </div>`;
+
       case "nds":
         return `
           <div class="cshell cshell-nds">
@@ -713,6 +795,9 @@
   global.TiltyShells = {
     detectConsoleType: detectConsoleType,
     renderConsoleShell: renderConsoleShell,
-    renderConsoleMiniIcon: renderConsoleMiniIcon
+    renderConsoleMiniIcon: renderConsoleMiniIcon,
+    escapeHtml: escapeHtml,
+    sanitizeUrl: sanitizeUrl,
+    safeCssUrl: safeCssUrl
   };
 })(window);

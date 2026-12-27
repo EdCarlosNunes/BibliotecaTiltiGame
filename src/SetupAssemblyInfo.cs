@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("Instalador BibliotecaTiltiGame")]
-[assembly: AssemblyDescription("Assistente de instalacao oficial do BibliotecaTiltiGame.")]
+[assembly: AssemblyTitle("Instalador Biblioteca Tilt Games")]
+[assembly: AssemblyDescription("Assistente de instalacao oficial do Biblioteca Tilt Games.")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("EdCarlosNunes (Open Source)")]
-[assembly: AssemblyProduct("BibliotecaTiltiGame Setup")]
+[assembly: AssemblyProduct("Biblioteca Tilt Games Setup")]
 [assembly: AssemblyCopyright("MIT License - EdCarlosNunes")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
